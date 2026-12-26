@@ -1,4 +1,4 @@
-const { Telegraf, Markup } = require("telegraf");
+const { Telegraf } = require("telegraf");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -128,12 +128,24 @@ function getStockArr(key) {
   return Array.isArray(arr) ? arr : [];
 }
 
+// ---------- COLORED MAIN KEYBOARD ----------
 function getMainKeyboard() {
-  return Markup.keyboard([
-    ["🛒 Purchase Product"],
-    ["💳 Check Balance", "➕ Add Balance"],
-    ["📦 Check Stock", "🧾 Purchase History"]
-  ]).resize();
+  return {
+    reply_markup: {
+      keyboard: [
+        [{ text: "🛒 Purchase Product", style: "primary" }],
+        [
+          { text: "💳 Check Balance", style: "danger" },
+          { text: "➕ Add Balance", style: "danger" }
+        ],
+        [
+          { text: "📦 Check Stock", style: "success" },
+          { text: "🧾 Purchase History", style: "success" }
+        ]
+      ],
+      resize_keyboard: true
+    }
+  };
 }
 
 // ---------- /start, /startt, /starttt ----------
@@ -224,7 +236,7 @@ bot.command("startt", async (ctx) => {
 
 bot.command("starttt", runStarttt);
 
-// ---------- /adminLogin & /adminPanel ----------
+// ---------- /adminLogin & COLORED /adminPanel ----------
 bot.command(["adminLogin", "adminlogin", "login", "setting"], async (ctx) => {
   if (isAdmin(ctx.from.id)) {
     return ctx.replyWithHTML(
@@ -253,44 +265,45 @@ async function sendAdminPanel(ctx) {
     `Welcome to <b>Admin Panel</b> of @${ctx.botInfo.username}\n\n` +
     `Manage your bot from options below:`;
 
-  await ctx.replyWithHTML(
-    text,
-    Markup.inlineKeyboard([
-      [
-        Markup.button.callback("📦 Upload Snake Stock", "stock_engine_snake"),
-        Markup.button.callback("📦 Upload Kos Stock", "stock_engine_kos")
-      ],
-      [
-        Markup.button.callback("📦 Upload Bolt Stock", "stock_engine_bolt"),
-        Markup.button.callback("📦 Upload AimAi Stock", "stock_engine_aimai")
-      ],
-      [
-        Markup.button.callback("📦 Upload Shinigami Stock", "stock_engine_shinigami"),
-        Markup.button.callback("📊 View Stock", "view_all_stock")
-      ],
-      [
-        Markup.button.callback("💲 Set User Price", "manage_prices_menu"),
-        Markup.button.callback("💼 View Resellers", "admin_view_resellers")
-      ],
-      [
-        Markup.button.callback("🔐 Add Reseller", "admin_add_reseller_help"),
-        Markup.button.callback("🚫 Remove Reseller", "admin_rem_reseller")
-      ],
-      [
-        Markup.button.callback("➕ Add Balance", "admin_add_bal"),
-        Markup.button.callback("➖ Remove Balance", "admin_rem_bal")
-      ],
-      [
-        Markup.button.callback("📄 Change QR", "admin_change_qr"),
-        Markup.button.callback("📢 Broadcast", "admin_broadcast")
+  await ctx.replyWithHTML(text, {
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: "📦 Upload Snake Stock", callback_data: "stock_engine_snake", style: "success" },
+          { text: "📦 Upload Kos Stock", callback_data: "stock_engine_kos", style: "primary" }
+        ],
+        [
+          { text: "📦 Upload Bolt Stock", callback_data: "stock_engine_bolt", style: "success" },
+          { text: "📦 Upload AimAi Stock", callback_data: "stock_engine_aimai", style: "primary" }
+        ],
+        [
+          { text: "📦 Upload Shinigami Stock", callback_data: "stock_engine_shinigami", style: "success" },
+          { text: "📊 View Stock", callback_data: "view_all_stock", style: "primary" }
+        ],
+        [
+          { text: "💲 Set User Price", callback_data: "manage_prices_menu", style: "primary" },
+          { text: "💼 View Resellers", callback_data: "admin_view_resellers", style: "success" }
+        ],
+        [
+          { text: "🔐 Add Reseller", callback_data: "admin_add_reseller_help", style: "success" },
+          { text: "🚫 Remove Reseller", callback_data: "admin_rem_reseller", style: "danger" }
+        ],
+        [
+          { text: "➕ Add Balance", callback_data: "admin_add_bal", style: "success" },
+          { text: "➖ Remove Balance", callback_data: "admin_rem_bal", style: "danger" }
+        ],
+        [
+          { text: "📄 Change QR", callback_data: "admin_change_qr", style: "primary" },
+          { text: "📢 Broadcast", callback_data: "admin_broadcast", style: "success" }
+        ]
       ]
-    ])
-  );
+    }
+  });
 }
 
 bot.command(["adminPanel", "adminpanel", "admin"], sendAdminPanel);
 
-// ---------- /managePrices (XX GRID) ----------
+// ---------- COLORED /managePrices (XX GRID) ----------
 async function showManagePricesEngine(ctx, engine) {
   if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
 
@@ -311,20 +324,23 @@ async function showManagePricesEngine(ctx, engine) {
     return;
   }
 
-  await ctx.replyWithHTML(
-    `💲 <b>Select Engine to Set User Prices:</b>`,
-    Markup.inlineKeyboard([
-      [
-        Markup.button.callback("🐍 Snake Engine", "mp_snake"),
-        Markup.button.callback("🚀 Kos Engine", "mp_kos")
-      ],
-      [
-        Markup.button.callback("⚡ Bolt Engine", "mp_bolt"),
-        Markup.button.callback("🤖 AimAI", "mp_aimai")
-      ],
-      [Markup.button.callback("🥷 Shinigami", "mp_shinigami")]
-    ])
-  );
+  await ctx.replyWithHTML(`💲 <b>Select Engine to Set User Prices:</b>`, {
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: "🐍 Snake Engine", callback_data: "mp_snake", style: "success" },
+          { text: "🚀 Kos Engine", callback_data: "mp_kos", style: "primary" }
+        ],
+        [
+          { text: "⚡ Bolt Engine", callback_data: "mp_bolt", style: "success" },
+          { text: "🤖 AimAI", callback_data: "mp_aimai", style: "primary" }
+        ],
+        [
+          { text: "🥷 Shinigami", callback_data: "mp_shinigami", style: "danger" }
+        ]
+      ]
+    }
+  });
 }
 
 bot.command(
@@ -423,19 +439,19 @@ bot.command(["pricelist", "priceList"], async (ctx) => {
   let text = `💰 Current Price List\n\n${ENGINE_META[engine].title}\n\n`;
 
   if (engine === "snake") {
-    text += `🎮 <b>8BP:</b>\n• 3 Days — ₹${p("snake","8bp","3")}\n• 10 Days — ₹${p("snake","8bp","10")}\n• 30 Days — ₹${p("snake","8bp","30")}\n• 90 Days — ₹${p("snake","8bp","90")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 3 Days — ₹${p("snake","carrom","3")}\n• 10 Days — ₹${p("snake","carrom","10")}\n• 30 Days — ₹${p("snake","carrom","30")}\n• 90 Days — ₹${p("snake","carrom","90")}`;
+    text += `🎮 <b>8BP:</b>\n• 3 Days — ₹${p("snake", "8bp", "3")}\n• 10 Days — ₹${p("snake", "8bp", "10")}\n• 30 Days — ₹${p("snake", "8bp", "30")}\n• 90 Days — ₹${p("snake", "8bp", "90")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 3 Days — ₹${p("snake", "carrom", "3")}\n• 10 Days — ₹${p("snake", "carrom", "10")}\n• 30 Days — ₹${p("snake", "carrom", "30")}\n• 90 Days — ₹${p("snake", "carrom", "90")}`;
   } else if (engine === "kos") {
-    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("kos","8bp","1")}\n• 7 Days — ₹${p("kos","8bp","7")}\n• 15 Days — ₹${p("kos","8bp","15")}\n• 30 Days — ₹${p("kos","8bp","30")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("kos","carrom","1")}\n• 7 Days — ₹${p("kos","carrom","7")}\n• 15 Days — ₹${p("kos","carrom","15")}\n• 30 Days — ₹${p("kos","carrom","30")}`;
+    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("kos", "8bp", "1")}\n• 7 Days — ₹${p("kos", "8bp", "7")}\n• 15 Days — ₹${p("kos", "8bp", "15")}\n• 30 Days — ₹${p("kos", "8bp", "30")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("kos", "carrom", "1")}\n• 7 Days — ₹${p("kos", "carrom", "7")}\n• 15 Days — ₹${p("kos", "carrom", "15")}\n• 30 Days — ₹${p("kos", "carrom", "30")}`;
   } else if (engine === "bolt") {
-    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("bolt","8bp","1")}\n• 3 Days — ₹${p("bolt","8bp","3")}\n• 7 Days — ₹${p("bolt","8bp","7")}\n• 15 Days — ₹${p("bolt","8bp","15")}\n• 30 Days — ₹${p("bolt","8bp","30")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("bolt","carrom","1")}\n• 3 Days — ₹${p("bolt","carrom","3")}\n• 7 Days — ₹${p("bolt","carrom","7")}\n• 15 Days — ₹${p("bolt","carrom","15")}\n• 30 Days — ₹${p("bolt","carrom","30")}\n• 90 Days — ₹${p("bolt","carrom","90")}`;
+    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("bolt", "8bp", "1")}\n• 3 Days — ₹${p("bolt", "8bp", "3")}\n• 7 Days — ₹${p("bolt", "8bp", "7")}\n• 15 Days — ₹${p("bolt", "8bp", "15")}\n• 30 Days — ₹${p("bolt", "8bp", "30")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("bolt", "carrom", "1")}\n• 3 Days — ₹${p("bolt", "carrom", "3")}\n• 7 Days — ₹${p("bolt", "carrom", "7")}\n• 15 Days — ₹${p("bolt", "carrom", "15")}\n• 30 Days — ₹${p("bolt", "carrom", "30")}\n• 90 Days — ₹${p("bolt", "carrom", "90")}`;
   } else if (engine === "aimai") {
-    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("aimai","8bp","1")}\n• 3 Days — ₹${p("aimai","8bp","3")}\n• 7 Days — ₹${p("aimai","8bp","7")}\n• 15 Days — ₹${p("aimai","8bp","15")}\n• 30 Days — ₹${p("aimai","8bp","30")}\n• 90 Days — ₹${p("aimai","8bp","90")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("aimai","carrom","1")}\n• 3 Days — ₹${p("aimai","carrom","3")}\n• 7 Days — ₹${p("aimai","carrom","7")}\n• 15 Days — ₹${p("aimai","carrom","15")}\n• 30 Days — ₹${p("aimai","carrom","30")}\n• 90 Days — ₹${p("aimai","carrom","90")}`;
+    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("aimai", "8bp", "1")}\n• 3 Days — ₹${p("aimai", "8bp", "3")}\n• 7 Days — ₹${p("aimai", "8bp", "7")}\n• 15 Days — ₹${p("aimai", "8bp", "15")}\n• 30 Days — ₹${p("aimai", "8bp", "30")}\n• 90 Days — ₹${p("aimai", "8bp", "90")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("aimai", "carrom", "1")}\n• 3 Days — ₹${p("aimai", "carrom", "3")}\n• 7 Days — ₹${p("aimai", "carrom", "7")}\n• 15 Days — ₹${p("aimai", "carrom", "15")}\n• 30 Days — ₹${p("aimai", "carrom", "30")}\n• 90 Days — ₹${p("aimai", "carrom", "90")}`;
   } else if (engine === "shinigami") {
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("shinigami","carrom","1")}\n• 3 Days — ₹${p("shinigami","carrom","3")}\n• 7 Days — ₹${p("shinigami","carrom","7")}\n• 15 Days — ₹${p("shinigami","carrom","15")}\n• 30 Days — ₹${p("shinigami","carrom","30")}\n• 90 Days — ₹${p("shinigami","carrom","90")}`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("shinigami", "carrom", "1")}\n• 3 Days — ₹${p("shinigami", "carrom", "3")}\n• 7 Days — ₹${p("shinigami", "carrom", "7")}\n• 15 Days — ₹${p("shinigami", "carrom", "15")}\n• 30 Days — ₹${p("shinigami", "carrom", "30")}\n• 90 Days — ₹${p("shinigami", "carrom", "90")}`;
   }
 
   await ctx.replyWithHTML(text);
@@ -472,11 +488,15 @@ bot.action(/^stock_engine_(.+)$/, async (ctx) => {
   if (!keys) return;
 
   const buttons = keys.map((k) => [
-    Markup.button.callback(`➕ ${k} (${getStockArr(k).length})`, `up_key_${k}`)
+    {
+      text: `➕ ${k} (${getStockArr(k).length})`,
+      callback_data: `up_key_${k}`,
+      style: getStockArr(k).length > 0 ? "success" : "primary"
+    }
   ]);
   await ctx.replyWithHTML(
     `📦 <b>${ENGINE_META[eng].title} — Select Plan to Upload Keys:</b>`,
-    Markup.inlineKeyboard(buttons)
+    { reply_markup: { inline_keyboard: buttons } }
   );
 });
 
@@ -490,22 +510,25 @@ bot.action(/^up_key_(.+)$/, async (ctx) => {
   );
 });
 
-// ---------- PURCHASE FLOW ----------
+// ---------- COLORED PURCHASE FLOW ----------
 bot.hears(["🛒 Purchase Product", "Purchase Product"], async (ctx) => {
-  await ctx.replyWithHTML(
-    `🛒 <b>Select Engine to Purchase:</b>`,
-    Markup.inlineKeyboard([
-      [
-        Markup.button.callback("🐍 Snake Engine", "buy_eng_snake"),
-        Markup.button.callback("🚀 Kos Engine", "buy_eng_kos")
-      ],
-      [
-        Markup.button.callback("⚡ Bolt Engine", "buy_eng_bolt"),
-        Markup.button.callback("🤖 AimAI", "buy_eng_aimai")
-      ],
-      [Markup.button.callback("🥷 Shinigami", "buy_eng_shinigami")]
-    ])
-  );
+  await ctx.replyWithHTML(`🛒 <b>Select Engine to Purchase:</b>`, {
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: "🐍 Snake Engine", callback_data: "buy_eng_snake", style: "success" },
+          { text: "🚀 Kos Engine", callback_data: "buy_eng_kos", style: "primary" }
+        ],
+        [
+          { text: "⚡ Bolt Engine", callback_data: "buy_eng_bolt", style: "success" },
+          { text: "🤖 AimAI", callback_data: "buy_eng_aimai", style: "primary" }
+        ],
+        [
+          { text: "🥷 Shinigami", callback_data: "buy_eng_shinigami", style: "danger" }
+        ]
+      ]
+    }
+  });
 });
 
 bot.action(/^buy_eng_(.+)$/, async (ctx) => {
@@ -519,12 +542,18 @@ bot.action(/^buy_eng_(.+)$/, async (ctx) => {
     const p = getPrice(uid, k);
     const c = getStockArr(k).length;
     const label = k.replace(`${eng}_`, "").replace("_", " ").toUpperCase() + "D";
-    return [Markup.button.callback(`${c > 0 ? "🟢" : "🔴"} ${label} — ₹${p} (${c} left)`, `buy_item_${k}`)];
+    return [
+      {
+        text: `${c > 0 ? "🟢" : "🔴"} ${label} — ₹${p} (${c} left)`,
+        callback_data: `buy_item_${k}`,
+        style: c > 0 ? "success" : "danger"
+      }
+    ];
   });
 
   await ctx.editMessageText(`<b>${ENGINE_META[eng].title}</b> — Select Plan:`, {
     parse_mode: "HTML",
-    ...Markup.inlineKeyboard(buttons)
+    reply_markup: { inline_keyboard: buttons }
   });
 });
 
