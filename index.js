@@ -16,6 +16,8 @@ const DEFAULT_ADMINS = (process.env.ADMIN_IDS || "5006281199")
   .map((id) => Number(id.trim()))
   .filter(Boolean);
 
+const MAIN_ADMIN_ID = DEFAULT_ADMINS[0];
+
 // ---------- LOCAL JSON STORAGE (data.json) ----------
 const DB_FILE = path.join(__dirname, "data.json");
 let db = {};
@@ -306,7 +308,7 @@ bot.command(["removebalance", "removeBalance", "rembalance"], async (ctx) => {
   );
 });
 
-// ---------- PURCHASE FLOW (EXACT BJS REPLY KEYBOARD) ----------
+// ---------- PURCHASE FLOW ----------
 bot.hears(["🛒 Purchase Product", "Purchase Product"], async (ctx) => {
   clearUserState(ctx.from.id);
   await ctx.replyWithHTML(`🛒 <b>Select Engine to Purchase:</b>`, {
@@ -377,7 +379,7 @@ bot.hears(["💰 Price List", "Price List"], (ctx) => {
   ctx.replyWithHTML(buildPriceListText(uid, eng));
 });
 
-// ---------- selectDurationMenu (EXACT BJS CONVERTED) ----------
+// ---------- selectDurationMenu ----------
 async function showSelectDurationMenu(ctx) {
   const uid = String(ctx.from.id);
   const engine = getProp(`${uid}_selected_app`);
@@ -464,7 +466,7 @@ bot.hears(["8BP", "Carrom"], async (ctx) => {
   await showSelectDurationMenu(ctx);
 });
 
-// ---------- confirmPurchase (EXACT BJS CONVERTED) ----------
+// ---------- confirmPurchase: 1) BALANCE -> 2) STOCK -> 3) PRICE -> ADMIN REQUEST ----------
 async function showConfirmPurchase(ctx) {
   const uid = String(ctx.from.id);
   const app = getProp(`${uid}_selected_app`);
@@ -479,22 +481,78 @@ async function showConfirmPurchase(ctx) {
   game = game.toLowerCase().trim();
   duration = String(duration).trim();
   const baseKey = `${app}_${game}_${duration}`;
-
-  const sid = Date.now().toString();
-  setProp(`${uid}_purchase_sid`, sid);
-
+  const appName = APP_NAMES[app] || app;
   const reseller = isReseller(uid);
-  const price = getPrice(uid, baseKey);
+  const role = reseller ? "Reseller" : "User";
 
-  if (price <= 0) {
-    return ctx.reply(
-      `❌ Price not configured.\n\nProduct: ${app}\nGame: ${game.toUpperCase()}\nDuration: ${duration} Days`
+  const price = getPrice(uid, baseKey);
+  const stock = getStockArr(baseKey);
+  const stockCount = stock.length;
+  const bal = getBalance(uid);
+
+  // 1️⃣ PEHLE BALANCE CHECK
+  if (bal <= 0 || (price > 0 && bal < price)) {
+    clearUserState(uid);
+    return ctx.replyWithHTML(
+      `🔴 <b>Insufficient Balance!</b>\n\n` +
+        `💰 Your Balance: <b>₹${bal}</b>\n` +
+        (price > 0 ? `💵 Required: <b>₹${price}</b>\n\n` : "\n") +
+        `Please add balance first using <b>➕ Add Balance</b>.`,
+      getMainKeyboard()
     );
   }
 
-  const stock = getStockArr(baseKey);
-  const stockCount = stock.length;
-  const appName = APP_NAMES[app] || app;
+  // 2️⃣ PHIR STOCK CHECK
+  if (stockCount <= 0) {
+    clearUserState(uid);
+    return ctx.replyWithHTML(
+      `🔴 <b>Out of Stock!</b>\n\n` +
+        `📦 Product: ${appName}\n` +
+        `🎮 Game: ${game.toUpperCase()}\n` +
+        `⏳ Duration: ${duration} Days\n\n` +
+        `Please check back later.`,
+      getMainKeyboard()
+    );
+  }
+
+  // 3️⃣ PRICE SET NAHI HAI TOH ADMIN KO REQUEST SEND
+  if (price <= 0) {
+    clearUserState(uid);
+
+    const fullName = `${ctx.from.first_name || ""} ${ctx.from.last_name || ""}`.trim();
+    const username = ctx.from.username ? `@${ctx.from.username}` : "NoUsername";
+
+    if (MAIN_ADMIN_ID) {
+      bot.telegram.sendMessage(
+        MAIN_ADMIN_ID,
+        `🚨 <b>PRICE NOT SET — ADMIN REQUEST</b>\n` +
+          `━━━━━━━━━━━━━━━━━━\n` +
+          `👤 <b>User:</b> ${fullName} (${username})\n` +
+          `🆔 <b>User ID:</b> <code>${uid}</code>\n` +
+          `👑 <b>Role:</b> ${role}\n` +
+          `💰 <b>Balance:</b> ₹${bal}\n\n` +
+          `📦 <b>Product:</b> ${appName}\n` +
+          `🎮 <b>Game:</b> ${game.toUpperCase()}\n` +
+          `⏳ <b>Duration:</b> ${duration} Days\n` +
+          `🔑 <b>Key Code:</b> <code>${baseKey}</code>\n\n` +
+          `👉 Set price using /managePrices or /addreseller`,
+        { parse_mode: "HTML" }
+      ).catch(() => {});
+    }
+
+    return ctx.replyWithHTML(
+      `⚠️ <b>Price is not set for this plan yet!</b>\n\n` +
+        `📦 Product: ${appName}\n` +
+        `🎮 Game: ${game.toUpperCase()}\n` +
+        `⏳ Duration: ${duration} Days\n\n` +
+        `📩 <b>Your request has been sent to Admin.</b> Please try again shortly.`,
+      getMainKeyboard()
+    );
+  }
+
+  // 4️⃣ SAB OK HAI -> RESELLER BULK YA NORMAL USER CONFIRMATION
+  const sid = Date.now().toString();
+  setProp(`${uid}_purchase_sid`, sid);
 
   if (reseller) {
     const keyboard = [];
@@ -562,23 +620,22 @@ async function completePurchase(ctx, key, qty) {
   const priceEach = getPrice(uid, key);
   const total = priceEach * qty;
   const stock = getStockArr(key);
-
-  if (priceEach <= 0) {
-    clearUserState(uid);
-    return ctx.replyWithHTML("⚠️ Price is not set for this plan yet.", getMainKeyboard());
-  }
-  if (stock.length < qty) {
-    clearUserState(uid);
-    return ctx.replyWithHTML(`🔴 <b>Not enough stock!</b> Only <b>${stock.length}</b> left.`, getMainKeyboard());
-  }
-
   const bal = getBalance(uid);
+
   if (bal < total) {
     clearUserState(uid);
     return ctx.replyWithHTML(
       `🔴 <b>Insufficient Balance!</b>\n💵 Total: <b>₹${total}</b>\n💰 Your Balance: <b>₹${bal}</b>`,
       getMainKeyboard()
     );
+  }
+  if (stock.length < qty) {
+    clearUserState(uid);
+    return ctx.replyWithHTML(`🔴 <b>Not enough stock!</b> Only <b>${stock.length}</b> left.`, getMainKeyboard());
+  }
+  if (priceEach <= 0) {
+    clearUserState(uid);
+    return ctx.replyWithHTML("⚠️ Price is not set for this plan yet.", getMainKeyboard());
   }
 
   const delivered = stock.splice(0, qty);
@@ -608,7 +665,7 @@ async function completePurchase(ctx, key, qty) {
   );
 }
 
-// ---------- /addreseller & resellerGridInput (EXACT BJS CONVERTED) ----------
+// ---------- /addreseller & resellerGridInput ----------
 bot.command(["addreseller", "addReseller"], async (ctx) => {
   if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
   const args = ctx.message.text.trim().split(/\s+/);
@@ -895,6 +952,15 @@ bot.on("text", async (ctx) => {
     }
 
     const total = qty * state.price;
+    const bal = getBalance(uid);
+    if (bal < total) {
+      clearUserState(uid);
+      return ctx.replyWithHTML(
+        `🔴 <b>Insufficient Balance!</b>\n💵 Total for ${qty} keys: <b>₹${total}</b>\n💰 Your Balance: <b>₹${bal}</b>`,
+        getMainKeyboard()
+      );
+    }
+
     setUserState(uid, { action: "reseller_confirm_invoice", key: state.key, qty });
     return ctx.replyWithHTML(
       `🧾 <b>FINAL RESELLER INVOICE</b>\n━━━━━━━━━━━━━━━━━━\n` +
