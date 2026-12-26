@@ -117,6 +117,14 @@ const ENGINE_KEYS = {
   ]
 };
 
+const TEST_CATALOG = {
+  snake: { "8bp": [3, 10, 30, 90], carrom: [3, 10, 30, 90], soccer: [3, 10, 30, 90] },
+  kos: { "8bp": [1, 7, 15, 30], carrom: [1, 7, 15, 30] },
+  bolt: { "8bp": [1, 3, 7, 15, 30], carrom: [1, 3, 7, 15, 30, 90] },
+  aimai: { "8bp": [1, 3, 7, 15, 30, 90], carrom: [1, 3, 7, 15, 30, 90] },
+  shinigami: { carrom: [1, 3, 7, 15, 30, 90] }
+};
+
 const ALL_PRICE_KEYS = [
   ...ENGINE_KEYS.snake,
   ...ENGINE_KEYS.kos,
@@ -323,6 +331,99 @@ bot.command(["removebalance", "removeBalance", "rembalance"], async (ctx) => {
   setBalance(targetId, next);
   await ctx.replyWithHTML(
     `✅ <b>Balance Removed!</b>\n🆔 User ID: <code>${targetId}</code>\n➖ Removed: <b>₹${amt}</b>\n💰 New Balance: <b>₹${next}</b>`
+  );
+});
+
+// ---------- /fake, /unfake & /fakeprice (TESTING MODE) ----------
+bot.command(["fake", "unfake"], async (ctx) => {
+  if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+
+  const text = (ctx.message.text || "").trim();
+  const isRemove = text.toLowerCase().startsWith("/unfake");
+  const raw = text.replace(/^\/(un)?fake\s*/i, "").trim().toLowerCase();
+  const parts = raw ? raw.split(/\s+/) : [];
+
+  if (parts.length === 0) {
+    return ctx.replyWithHTML(
+      "🧪 <b>Fake Stock Usage:</b>\n\n" +
+        "• <code>/fake bolt carrom 3 7 15 30</code>\n" +
+        "• <code>/fake bolt carrom all</code>\n" +
+        "• <code>/fake all</code>\n" +
+        "• <code>/unfake bolt carrom 3 7</code>\n" +
+        "• <code>/unfake all</code> (saare test keys delete)"
+    );
+  }
+
+  const targetEng = parts[0];
+  const targetGame = parts[1] || "all";
+  const targetDays = parts.slice(2);
+  let count = 0;
+
+  for (const eng in TEST_CATALOG) {
+    if (targetEng !== "all" && eng !== targetEng) continue;
+
+    for (const g in TEST_CATALOG[eng]) {
+      if (targetGame !== "all" && g !== targetGame) continue;
+
+      const validDays = TEST_CATALOG[eng][g];
+      for (const d of validDays) {
+        if (targetDays.length > 0 && targetDays[0] !== "all" && !targetDays.includes(String(d))) {
+          continue;
+        }
+
+        const sKey = `${eng}_${g}_${d}_stock`;
+        let arr = getProp(sKey, []);
+        if (!Array.isArray(arr)) arr = [];
+
+        if (isRemove) {
+          const clean = arr.filter((k) => !String(k).startsWith("TEST-"));
+          count += arr.length - clean.length;
+          setProp(sKey, clean);
+        } else {
+          for (let i = 0; i < 15; i++) {
+            arr.push(`TEST-${eng.toUpperCase()}-${d}D-${Math.floor(1000 + Math.random() * 9000)}`);
+            count++;
+          }
+          setProp(sKey, arr);
+        }
+      }
+    }
+  }
+
+  return ctx.replyWithHTML(
+    isRemove
+      ? `🧹 <b>Removed ${count} fake keys!</b> (Real stock safe)`
+      : `🧪 <b>Added ${count} fake test keys!</b> (15 per selected plan)`
+  );
+});
+
+bot.command(["fakeprice", "testprice"], async (ctx) => {
+  if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+
+  const raw = (ctx.message.text || "").replace(/^\/(fake|test)price\s*/i, "").trim().toLowerCase();
+  const target = raw || "all";
+
+  const demoRates = { 1: 50, 3: 100, 7: 200, 10: 250, 15: 350, 30: 600, 90: 1500 };
+  let updated = 0;
+
+  for (const eng in TEST_CATALOG) {
+    if (target !== "all" && eng !== target) continue;
+
+    for (const g in TEST_CATALOG[eng]) {
+      for (const d of TEST_CATALOG[eng][g]) {
+        const pKey = `${eng}_${g}_${d}_price`;
+        const price = demoRates[d] || 100;
+        setProp(pKey, price);
+        updated++;
+      }
+    }
+  }
+
+  return ctx.replyWithHTML(
+    `💲 <b>Test Prices Applied!</b>\n` +
+      `🎯 Target: <code>${target.toUpperCase()}</code>\n` +
+      `🔄 Total Plans Updated: <b>${updated}</b>\n\n` +
+      `<i>Demo Rates: 1D=₹50 | 3D=₹100 | 7D=₹200 | 10D=₹250 | 15D=₹350 | 30D=₹600 | 90D=₹1500</i>`
   );
 });
 
@@ -734,7 +835,9 @@ async function sendAdminPanel(ctx) {
       `• Remove Balance: <code>/removebalance USERID AMOUNT</code>\n` +
       `• Add Reseller: <code>/addreseller USERID</code>\n` +
       `• Set Price: <code>/managePrices</code>\n` +
-      `• View Stock: <code>/viewStock</code>`,
+      `• View Stock: <code>/viewStock</code>\n` +
+      `• Fake Stock: <code>/fake all</code> | <code>/unfake all</code>\n` +
+      `• Test Price: <code>/fakeprice all</code>`,
     {
       reply_markup: {
         inline_keyboard: [
