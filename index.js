@@ -108,11 +108,11 @@ const ALL_PRICE_KEYS = [
 ];
 
 const ENGINE_META = {
-  snake: { label: "🐍 Snake Engine", title: "🐍 Snake Engine" },
-  kos: { label: "🚀 Kos Engine", title: "🚀 KOS Engine" },
-  bolt: { label: "⚡ Bolt Engine", title: "⚡ Bolt Engine" },
-  aimai: { label: "🤖 AimAI", title: "🤖 AimAI" },
-  shinigami: { label: "🥷 Shinigami", title: "⚡ Shinigami" }
+  snake: { label: "🐍 Snake Engine", title: "🐍 Snake Engine", emoji: "🐍", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" },
+  kos: { label: "🚀 Kos Engine", title: "🚀 KOS Engine", emoji: "🚀", style8bp: "success", styleCarrom: "primary", priceStyle: "success" },
+  bolt: { label: "⚡ Bolt Engine", title: "⚡ Bolt Engine", emoji: "⚡", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" },
+  aimai: { label: "🤖 AimAI", title: "🤖 AimAI", emoji: "🤖", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" },
+  shinigami: { label: "🥷 Shinigami", title: "⚡ Shinigami", emoji: "🥷", style8bp: "primary", styleCarrom: "success", priceStyle: "danger" }
 };
 
 function getPrice(uid, key) {
@@ -146,6 +146,82 @@ function getMainKeyboard() {
       resize_keyboard: true
     }
   };
+}
+
+// ---------- PRICE LIST HELPER ----------
+function buildPriceListText(uid, engine) {
+  const p = (eng, game, days) => getPrice(uid, `${eng}_${game}_${days}`);
+  let text = `💰 Current Price List\n\n${ENGINE_META[engine].title}\n\n`;
+
+  if (engine === "snake") {
+    text += `🎮 <b>8BP:</b>\n• 3 Days — ₹${p("snake", "8bp", "3")}\n• 10 Days — ₹${p("snake", "8bp", "10")}\n• 30 Days — ₹${p("snake", "8bp", "30")}\n• 90 Days — ₹${p("snake", "8bp", "90")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 3 Days — ₹${p("snake", "carrom", "3")}\n• 10 Days — ₹${p("snake", "carrom", "10")}\n• 30 Days — ₹${p("snake", "carrom", "30")}\n• 90 Days — ₹${p("snake", "carrom", "90")}`;
+  } else if (engine === "kos") {
+    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("kos", "8bp", "1")}\n• 7 Days — ₹${p("kos", "8bp", "7")}\n• 15 Days — ₹${p("kos", "8bp", "15")}\n• 30 Days — ₹${p("kos", "8bp", "30")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("kos", "carrom", "1")}\n• 7 Days — ₹${p("kos", "carrom", "7")}\n• 15 Days — ₹${p("kos", "carrom", "15")}\n• 30 Days — ₹${p("kos", "carrom", "30")}`;
+  } else if (engine === "bolt") {
+    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("bolt", "8bp", "1")}\n• 3 Days — ₹${p("bolt", "8bp", "3")}\n• 7 Days — ₹${p("bolt", "8bp", "7")}\n• 15 Days — ₹${p("bolt", "8bp", "15")}\n• 30 Days — ₹${p("bolt", "8bp", "30")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("bolt", "carrom", "1")}\n• 3 Days — ₹${p("bolt", "carrom", "3")}\n• 7 Days — ₹${p("bolt", "carrom", "7")}\n• 15 Days — ₹${p("bolt", "carrom", "15")}\n• 30 Days — ₹${p("bolt", "carrom", "30")}\n• 90 Days — ₹${p("bolt", "carrom", "90")}`;
+  } else if (engine === "aimai") {
+    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("aimai", "8bp", "1")}\n• 3 Days — ₹${p("aimai", "8bp", "3")}\n• 7 Days — ₹${p("aimai", "8bp", "7")}\n• 15 Days — ₹${p("aimai", "8bp", "15")}\n• 30 Days — ₹${p("aimai", "8bp", "30")}\n• 90 Days — ₹${p("aimai", "8bp", "90")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("aimai", "carrom", "1")}\n• 3 Days — ₹${p("aimai", "carrom", "3")}\n• 7 Days — ₹${p("aimai", "carrom", "7")}\n• 15 Days — ₹${p("aimai", "carrom", "15")}\n• 30 Days — ₹${p("aimai", "carrom", "30")}\n• 90 Days — ₹${p("aimai", "carrom", "90")}`;
+  } else if (engine === "shinigami") {
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("shinigami", "carrom", "1")}\n• 3 Days — ₹${p("shinigami", "carrom", "3")}\n• 7 Days — ₹${p("shinigami", "carrom", "7")}\n• 15 Days — ₹${p("shinigami", "carrom", "15")}\n• 30 Days — ₹${p("shinigami", "carrom", "30")}\n• 90 Days — ₹${p("shinigami", "carrom", "90")}`;
+  }
+
+  return text;
+}
+
+// ---------- selectGameMenu (Converted from BJS) ----------
+async function showSelectGameMenu(ctx, app) {
+  const uid = String(ctx.from.id);
+  const meta = ENGINE_META[app];
+  if (!meta) return;
+
+  setProp(`${uid}_selected_app`, app);
+  setProp(`${uid}_purchase_step`, "game");
+
+  const keyboardRows =
+    app === "shinigami"
+      ? [
+          [{ text: "Carrom", style: meta.styleCarrom }],
+          [{ text: "🔙 Back", style: "danger" }]
+        ]
+      : [
+          [{ text: "8BP", style: meta.style8bp }],
+          [{ text: "Carrom", style: meta.styleCarrom }],
+          [{ text: "🔙 Back", style: "danger" }]
+        ];
+
+  await ctx.replyWithHTML(
+    `🙏 Thanks for Choosing ${meta.title.replace(/^[^\s]+\s/, "")}!\n\n` +
+      `🎮 Select your game below.\n\n` +
+      `💰 Want to check ${meta.title.replace(/^[^\s]+\s/, "")} prices?\n` +
+      `👇 Tap the button below to view the current price list. 👇`,
+    {
+      reply_markup: {
+        keyboard: keyboardRows,
+        resize_keyboard: true
+      }
+    }
+  );
+
+  await ctx.replyWithHTML(
+    `${meta.title} Price List\n\n👇 Check your prices below 👇`,
+    {
+      reply_markup: {
+        inline_keyboard: [
+          [
+            {
+              text: `${meta.emoji} 💰 Check ${app.toUpperCase()} Price`,
+              callback_data: `pricelist_${app}`,
+              style: meta.priceStyle
+            }
+          ]
+        ]
+      }
+    }
+  );
 }
 
 // ---------- /start, /startt, /starttt ----------
@@ -208,17 +284,7 @@ async function runStarttt(ctx) {
   await ctx.replyWithHTML(msg, getMainKeyboard());
 }
 
-bot.command("start", async (ctx) => {
-  const videoLink = getProp("tutorial_video_link");
-  if (videoLink) {
-    await ctx.reply(`🎥 How to use this bot:\n${videoLink}`, {
-      disable_web_page_preview: false
-    });
-  }
-  await runStarttt(ctx);
-});
-
-bot.command("startt", async (ctx) => {
+async function runStartt(ctx) {
   const uid = String(ctx.from.id);
   const balance = getBalance(uid);
   const role = isReseller(uid) ? "Reseller" : "User";
@@ -232,9 +298,22 @@ bot.command("startt", async (ctx) => {
 
   clearUserState(uid);
   await ctx.replyWithHTML(msg, getMainKeyboard());
+}
+
+bot.command("start", async (ctx) => {
+  const videoLink = getProp("tutorial_video_link");
+  if (videoLink) {
+    await ctx.reply(`🎥 How to use this bot:\n${videoLink}`, {
+      disable_web_page_preview: false
+    });
+  }
+  await runStarttt(ctx);
 });
 
+bot.command("startt", runStartt);
 bot.command("starttt", runStarttt);
+
+bot.hears("🔙 Back", runStartt);
 
 // ---------- /adminLogin & COLORED /adminPanel ----------
 bot.command(["adminLogin", "adminlogin", "login", "setting"], async (ctx) => {
@@ -389,7 +468,6 @@ bot.command(["addreseller", "addReseller"], async (ctx) => {
   }
   setProp("team_list", team);
 
-  // Previous rate suggestions
   for (const id of ids) {
     const oldGrid = getProp(`${id}_grid`, null);
     if (oldGrid && typeof oldGrid === "object") {
@@ -420,7 +498,7 @@ bot.action("admin_add_reseller_help", async (ctx) => {
   await ctx.replyWithHTML("Send command:\n<code>/addreseller USERID</code>");
 });
 
-// ---------- /pricelist (ALL 5 ENGINES) ----------
+// ---------- /pricelist (COMMAND + INLINE CALLBACK) ----------
 bot.command(["pricelist", "priceList"], async (ctx) => {
   const uid = String(ctx.from.id);
   const args = ctx.message.text.trim().split(/\s+/);
@@ -435,26 +513,14 @@ bot.command(["pricelist", "priceList"], async (ctx) => {
     return ctx.reply("❌ Invalid engine.\n\nAvailable:\n🐍 snake\n🚀 kos\n⚡ bolt\n🤖 aimai\n⚡ shinigami");
   }
 
-  const p = (eng, game, days) => getPrice(uid, `${eng}_${game}_${days}`);
-  let text = `💰 Current Price List\n\n${ENGINE_META[engine].title}\n\n`;
+  await ctx.replyWithHTML(buildPriceListText(uid, engine));
+});
 
-  if (engine === "snake") {
-    text += `🎮 <b>8BP:</b>\n• 3 Days — ₹${p("snake", "8bp", "3")}\n• 10 Days — ₹${p("snake", "8bp", "10")}\n• 30 Days — ₹${p("snake", "8bp", "30")}\n• 90 Days — ₹${p("snake", "8bp", "90")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 3 Days — ₹${p("snake", "carrom", "3")}\n• 10 Days — ₹${p("snake", "carrom", "10")}\n• 30 Days — ₹${p("snake", "carrom", "30")}\n• 90 Days — ₹${p("snake", "carrom", "90")}`;
-  } else if (engine === "kos") {
-    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("kos", "8bp", "1")}\n• 7 Days — ₹${p("kos", "8bp", "7")}\n• 15 Days — ₹${p("kos", "8bp", "15")}\n• 30 Days — ₹${p("kos", "8bp", "30")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("kos", "carrom", "1")}\n• 7 Days — ₹${p("kos", "carrom", "7")}\n• 15 Days — ₹${p("kos", "carrom", "15")}\n• 30 Days — ₹${p("kos", "carrom", "30")}`;
-  } else if (engine === "bolt") {
-    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("bolt", "8bp", "1")}\n• 3 Days — ₹${p("bolt", "8bp", "3")}\n• 7 Days — ₹${p("bolt", "8bp", "7")}\n• 15 Days — ₹${p("bolt", "8bp", "15")}\n• 30 Days — ₹${p("bolt", "8bp", "30")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("bolt", "carrom", "1")}\n• 3 Days — ₹${p("bolt", "carrom", "3")}\n• 7 Days — ₹${p("bolt", "carrom", "7")}\n• 15 Days — ₹${p("bolt", "carrom", "15")}\n• 30 Days — ₹${p("bolt", "carrom", "30")}\n• 90 Days — ₹${p("bolt", "carrom", "90")}`;
-  } else if (engine === "aimai") {
-    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("aimai", "8bp", "1")}\n• 3 Days — ₹${p("aimai", "8bp", "3")}\n• 7 Days — ₹${p("aimai", "8bp", "7")}\n• 15 Days — ₹${p("aimai", "8bp", "15")}\n• 30 Days — ₹${p("aimai", "8bp", "30")}\n• 90 Days — ₹${p("aimai", "8bp", "90")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("aimai", "carrom", "1")}\n• 3 Days — ₹${p("aimai", "carrom", "3")}\n• 7 Days — ₹${p("aimai", "carrom", "7")}\n• 15 Days — ₹${p("aimai", "carrom", "15")}\n• 30 Days — ₹${p("aimai", "carrom", "30")}\n• 90 Days — ₹${p("aimai", "carrom", "90")}`;
-  } else if (engine === "shinigami") {
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("shinigami", "carrom", "1")}\n• 3 Days — ₹${p("shinigami", "carrom", "3")}\n• 7 Days — ₹${p("shinigami", "carrom", "7")}\n• 15 Days — ₹${p("shinigami", "carrom", "15")}\n• 30 Days — ₹${p("shinigami", "carrom", "30")}\n• 90 Days — ₹${p("shinigami", "carrom", "90")}`;
-  }
-
-  await ctx.replyWithHTML(text);
+bot.action(/^pricelist_(.+)$/, async (ctx) => {
+  await ctx.answerCbQuery();
+  const engine = ctx.match[1].toLowerCase();
+  if (!ENGINE_KEYS[engine]) return;
+  await ctx.replyWithHTML(buildPriceListText(String(ctx.from.id), engine));
 });
 
 // ---------- CHECK STOCK & UPLOAD STOCK ----------
@@ -510,7 +576,7 @@ bot.action(/^up_key_(.+)$/, async (ctx) => {
   );
 });
 
-// ---------- COLORED PURCHASE FLOW ----------
+// ---------- PURCHASE FLOW (selectGameMenu + Inline) ----------
 bot.hears(["🛒 Purchase Product", "Purchase Product"], async (ctx) => {
   await ctx.replyWithHTML(`🛒 <b>Select Engine to Purchase:</b>`, {
     reply_markup: {
@@ -531,30 +597,54 @@ bot.hears(["🛒 Purchase Product", "Purchase Product"], async (ctx) => {
   });
 });
 
+// Direct engine text shortcuts (e.g., "AimAI", "Snake Engine", "Kos Engine", "Bolt Engine", "Shinigami")
+bot.hears(["Snake Engine", "🐍 Snake Engine"], (ctx) => showSelectGameMenu(ctx, "snake"));
+bot.hears(["Kos Engine", "KOS Engine", "🚀 Kos Engine"], (ctx) => showSelectGameMenu(ctx, "kos"));
+bot.hears(["Bolt Engine", "⚡ Bolt Engine"], (ctx) => showSelectGameMenu(ctx, "bolt"));
+bot.hears(["AimAI", "AimAi", "🤖 AimAI"], (ctx) => showSelectGameMenu(ctx, "aimai"));
+bot.hears(["Shinigami", "🥷 Shinigami"], (ctx) => showSelectGameMenu(ctx, "shinigami"));
+
+// Inline engine selection -> open selectGameMenu
 bot.action(/^buy_eng_(.+)$/, async (ctx) => {
   await ctx.answerCbQuery();
   const eng = ctx.match[1];
-  const keys = ENGINE_KEYS[eng];
-  if (!keys) return;
-  const uid = String(ctx.from.id);
+  if (!ENGINE_KEYS[eng]) return;
+  await showSelectGameMenu(ctx, eng);
+});
 
-  const buttons = keys.map((k) => {
+// 8BP / Carrom reply keyboard buttons
+bot.hears(["8BP", "Carrom"], async (ctx) => {
+  const uid = String(ctx.from.id);
+  const eng = getProp(`${uid}_selected_app`);
+  const game = ctx.message.text.toLowerCase(); // "8bp" or "carrom"
+
+  if (!eng || !ENGINE_KEYS[eng]) {
+    return ctx.replyWithHTML("⚠️ Please select an engine first using <b>🛒 Purchase Product</b>.");
+  }
+
+  const prefix = `${eng}_${game}_`;
+  const matchingKeys = ENGINE_KEYS[eng].filter((k) => k.startsWith(prefix));
+  if (!matchingKeys.length) {
+    return ctx.replyWithHTML(`⚠️ <b>${game.toUpperCase()}</b> is not available for ${ENGINE_META[eng].title}.`);
+  }
+
+  const buttons = matchingKeys.map((k) => {
     const p = getPrice(uid, k);
     const c = getStockArr(k).length;
-    const label = k.replace(`${eng}_`, "").replace("_", " ").toUpperCase() + "D";
+    const days = k.replace(prefix, "");
     return [
       {
-        text: `${c > 0 ? "🟢" : "🔴"} ${label} — ₹${p} (${c} left)`,
+        text: `${c > 0 ? "🟢" : "🔴"} ${days} Day${days === "1" ? "" : "s"} — ₹${p} (${c} left)`,
         callback_data: `buy_item_${k}`,
         style: c > 0 ? "success" : "danger"
       }
     ];
   });
 
-  await ctx.editMessageText(`<b>${ENGINE_META[eng].title}</b> — Select Plan:`, {
-    parse_mode: "HTML",
-    reply_markup: { inline_keyboard: buttons }
-  });
+  await ctx.replyWithHTML(
+    `<b>${ENGINE_META[eng].title} — ${game.toUpperCase()}</b>\n👇 Select duration to buy:`,
+    { reply_markup: { inline_keyboard: buttons } }
+  );
 });
 
 bot.action(/^buy_item_(.+)$/, async (ctx) => {
@@ -577,7 +667,6 @@ bot.action(/^buy_item_(.+)$/, async (ctx) => {
   setProp(`${key}_stock`, stock);
   setBalance(uid, bal - price);
 
-  // Save purchase history
   let hist = getProp(`${uid}_history`, []);
   if (!Array.isArray(hist)) hist = [];
   hist.unshift({ item: key, price, key: deliveredKey, date: new Date().toLocaleString("en-IN") });
@@ -659,7 +748,6 @@ bot.on("text", async (ctx) => {
   if (!state || !isAdmin(ctx.from.id)) return;
   const txt = ctx.message.text.trim();
 
-  // userPriceGridInput
   if (state.action === "userPriceGridInput") {
     const lines = txt.split("\n");
     let updatedCount = 0;
@@ -683,7 +771,6 @@ bot.on("text", async (ctx) => {
     );
   }
 
-  // resellerGridInput
   if (state.action === "resellerGridInput") {
     const targets = getProp("reseller_add_targets", []);
     const lines = txt.split("\n");
