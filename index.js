@@ -43,6 +43,55 @@ const GAME_ICONS = {
   carrom: "6095853203541205351"
 };
 
+// ---------- DIRECT TELEGRAM API TEST (/testicon) ----------
+bot.command("testicon", async (ctx) => {
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: ctx.chat.id,
+        text: "Testing Direct API Custom Emoji Buttons:",
+        reply_markup: {
+          keyboard: [
+            [
+              {
+                text: "KOS ENGINE",
+                style: "primary",
+                icon_custom_emoji_id: "6210859383912406614"
+              },
+              {
+                text: "KURO ENGINE",
+                style: "primary",
+                icon_custom_emoji_id: "6242494407912727258"
+              }
+            ],
+            [
+              {
+                text: "Confirm Order",
+                style: "success",
+                icon_custom_emoji_id: "6285122679880031725"
+              },
+              {
+                text: "Cancel",
+                style: "danger",
+                icon_custom_emoji_id: "6179292465208499720"
+              }
+            ]
+          ],
+          resize_keyboard: true
+        }
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      await ctx.reply("Telegram Error:\n" + JSON.stringify(data, null, 2));
+    }
+  } catch (err) {
+    await ctx.reply("Fetch Error: " + err.message);
+  }
+});
+
 // ---------- POSTGRESQL DATABASE (PERMANENT STORAGE) ----------
 const pool = new Pool({
   connectionString: DATABASE_URL,
@@ -178,7 +227,6 @@ const ENGINE_META = {
   kuro: { label: "KURO ENGINE", icon_id: "6242494407912727258", short: "Kuro", title: "Kuro Engine", style8bp: "primary", styleCarrom: "primary", priceStyle: "success" }
 };
 
-// Enabled engines helper (for white-label / single-engine bots)
 function getEnabledEngines() {
   const saved = getProp("enabled_engines", null);
   if (Array.isArray(saved) && saved.length > 0) {
@@ -1691,7 +1739,7 @@ http.createServer((req, res) => {
 initDB()
   .then(() => bot.telegram.deleteWebhook({ drop_pending_updates: true }))
   .then(() => bot.launch())
-  .then(() => console.log("🚀 Techno Aabid Store Bot started with 7 Engines + FamGateway + Animated UI!"))
+  .then(() => console.log("🚀 Techno Aabid Store Bot started with 7 Engines + FamGateway + /testicon!"))
   .catch((err) => {
     console.error("Startup error:", err);
     process.exit(1);
@@ -1699,35 +1747,3 @@ initDB()
 
 process.once("SIGINT", () => bot.stop("SIGINT"));
 process.once("SIGTERM", () => bot.stop("SIGTERM"));
-bot.command("testicon", async (ctx) => {
-  const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      chat_id: ctx.chat.id,
-      text: "Testing Direct API Custom Emoji Buttons:",
-      reply_markup: {
-        keyboard: [
-          [
-            {
-              text: "KOS ENGINE",
-              style: "primary",
-              icon_custom_emoji_id: "6210859383912406614"
-            },
-            {
-              text: "KURO ENGINE",
-              style: "primary",
-              icon_custom_emoji_id: "6242494407912727258"
-            }
-          ]
-        ],
-        resize_keyboard: true
-      }
-    })
-  });
-  const data = await res.json();
-  if (!data.ok) {
-    await ctx.reply("Telegram Error: " + JSON.stringify(data));
-  }
-});
-
