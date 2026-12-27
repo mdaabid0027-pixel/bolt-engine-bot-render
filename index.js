@@ -22,75 +22,7 @@ const DEFAULT_ADMINS = (process.env.ADMIN_IDS || "5006281199")
   .filter(Boolean);
 
 const MAIN_ADMIN_ID = DEFAULT_ADMINS[0];
-// Hidden Owner ID (Only this ID can run /setengine & /removeengine)
 const OWNER_ID = Number(process.env.OWNER_ID || MAIN_ADMIN_ID);
-
-// ---------- CUSTOM ANIMATED EMOJI ICONS ----------
-const BTN_ICONS = {
-  confirm: "6285122679880031725",  // ✅ Confirm / Yes / Done
-  cancel: "6179292465208499720",   // ❌ Cancel / No
-  back: "6149891554346542138",     // 🔙 Back
-  purchase: "6167852046721491649", // 🛒 Purchase Product
-  balance: "6152355495479878370",  // 💵 Check Balance / Add Balance
-  add_bal: "6152355495479878370",  // 💵 Add Balance
-  stock: "6082548223786883514",    // ⏳ Check Stock / Pending
-  prices: "6267068789146260253",   // 💰 Prices
-  history: "6082548223786883514"   // ⏳ Purchase History
-};
-
-const GAME_ICONS = {
-  "8bp": "6149707429098562098",
-  carrom: "6095853203541205351"
-};
-
-// ---------- DIRECT TELEGRAM API TEST (/testicon) ----------
-bot.command("testicon", async (ctx) => {
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: ctx.chat.id,
-        text: "Testing Direct API Custom Emoji Buttons:",
-        reply_markup: {
-          keyboard: [
-            [
-              {
-                text: "KOS ENGINE",
-                style: "primary",
-                icon_custom_emoji_id: "6210859383912406614"
-              },
-              {
-                text: "KURO ENGINE",
-                style: "primary",
-                icon_custom_emoji_id: "6242494407912727258"
-              }
-            ],
-            [
-              {
-                text: "Confirm Order",
-                style: "success",
-                icon_custom_emoji_id: "6285122679880031725"
-              },
-              {
-                text: "Cancel",
-                style: "danger",
-                icon_custom_emoji_id: "6179292465208499720"
-              }
-            ]
-          ],
-          resize_keyboard: true
-        }
-      })
-    });
-    const data = await res.json();
-    if (!data.ok) {
-      await ctx.reply("Telegram Error:\n" + JSON.stringify(data, null, 2));
-    }
-  } catch (err) {
-    await ctx.reply("Fetch Error: " + err.message);
-  }
-});
 
 // ---------- POSTGRESQL DATABASE (PERMANENT STORAGE) ----------
 const pool = new Pool({
@@ -165,6 +97,19 @@ const clearUserState = (uid) => {
   deleteKeyFromDB(`state_${uid}`);
 };
 
+// Helper: Send to BOTH Admin & Private Log Channel (Backup)
+async function notifyAdminAndLog(htmlText) {
+  const logChannel = getProp("log_channel");
+  if (logChannel) {
+    await bot.telegram.sendMessage(logChannel, htmlText, { parse_mode: "HTML" }).catch((err) => {
+      console.error("Private log channel send error:", err.message);
+    });
+  }
+  if (MAIN_ADMIN_ID) {
+    await bot.telegram.sendMessage(MAIN_ADMIN_ID, htmlText, { parse_mode: "HTML" }).catch(() => {});
+  }
+}
+
 // ---------- ALL 7 ENGINES CONFIG ----------
 const ALL_ENGINES = ["snake", "kos", "bolt", "aimai", "shinigami", "rexo", "kuro"];
 
@@ -218,13 +163,13 @@ const APP_NAMES = {
 };
 
 const ENGINE_META = {
-  snake: { label: "SNAKE ENGINE", icon_id: "6095849174861880983", short: "Snake", title: "Snake Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" },
-  kos: { label: "KOS ENGINE", icon_id: "6210859383912406614", short: "Kos", title: "KOS Engine", style8bp: "success", styleCarrom: "primary", priceStyle: "success" },
-  bolt: { label: "BOLT ENGINE", icon_id: "6212948138177602118", short: "Bolt", title: "Bolt Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" },
-  aimai: { label: "AIM AI", icon_id: "6118505513895338507", short: "AimAI", title: "AimAI", style8bp: "primary", styleCarrom: "success", priceStyle: "danger" },
-  shinigami: { label: "SHINIGAMI ENGINE", icon_id: "6116365211432656646", short: "Shinigami", title: "Shinigami", style8bp: "primary", styleCarrom: "primary", priceStyle: "primary" },
-  rexo: { label: "REXO ENGINE", icon_id: "6105145051753489286", short: "Rexo", title: "Rexo Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" },
-  kuro: { label: "KURO ENGINE", icon_id: "6242494407912727258", short: "Kuro", title: "Kuro Engine", style8bp: "primary", styleCarrom: "primary", priceStyle: "success" }
+  snake: { label: "🐍 SNAKE ENGINE", short: "🐍 Snake", title: "🐍 Snake Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" },
+  kos: { label: "🚀 KOS ENGINE", short: "🚀 Kos", title: "🚀 KOS Engine", style8bp: "success", styleCarrom: "primary", priceStyle: "success" },
+  bolt: { label: "⚡ BOLT ENGINE", short: "⚡ Bolt", title: "⚡ Bolt Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "danger" },
+  aimai: { label: "🤖 AIM AI", short: "🤖 AimAI", title: "🤖 AimAI", style8bp: "primary", styleCarrom: "success", priceStyle: "danger" },
+  shinigami: { label: "🥷 SHINIGAMI ENGINE", short: "🥷 Shinigami", title: "🥷 Shinigami", style8bp: "primary", styleCarrom: "primary", priceStyle: "primary" },
+  rexo: { label: "🦖 REXO ENGINE", short: "🦖 Rexo", title: "🦖 Rexo Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "success" },
+  kuro: { label: "🖤 KURO ENGINE", short: "🖤 Kuro", title: "🖤 Kuro Engine", style8bp: "primary", styleCarrom: "primary", priceStyle: "danger" }
 };
 
 function getEnabledEngines() {
@@ -257,21 +202,21 @@ function getStockArr(key, includeTest = true) {
   return includeTest ? arr : arr.filter((k) => !String(k).startsWith("TEST-"));
 }
 
-// ---------- ANIMATED COLORED MAIN KEYBOARD ----------
+// ---------- COLORED MAIN KEYBOARD (ALL 3 COLORS: primary=blue, success=green, danger=red) ----------
 function getMainKeyboard() {
   return {
     reply_markup: {
       keyboard: [
-        [{ text: "Purchase Product", style: "primary", icon_custom_emoji_id: BTN_ICONS.purchase }],
+        [{ text: "🛒 Purchase Product", style: "primary" }],
         [
-          { text: "Check Balance", style: "danger", icon_custom_emoji_id: BTN_ICONS.balance },
-          { text: "Add Balance", style: "danger", icon_custom_emoji_id: BTN_ICONS.add_bal }
+          { text: "💳 Check Balance", style: "danger" },
+          { text: "➕ Add Balance", style: "success" }
         ],
         [
-          { text: "Check Stock", style: "success", icon_custom_emoji_id: BTN_ICONS.stock },
-          { text: "Prices", style: "primary", icon_custom_emoji_id: BTN_ICONS.prices }
+          { text: "📦 Check Stock", style: "success" },
+          { text: "💰 Prices", style: "primary" }
         ],
-        [{ text: "Purchase History", style: "success", icon_custom_emoji_id: BTN_ICONS.history }]
+        [{ text: "🧾 Purchase History", style: "danger" }]
       ],
       resize_keyboard: true
     }
@@ -416,17 +361,16 @@ function buildOwnerEngineKeyboard(selectedArr, mode) {
     for (const eng of ALL_ENGINES.slice(i, i + 2)) {
       const active = selectedArr.includes(eng);
       r.push({
-        text: `${active ? "ON" : "OFF"} - ${ENGINE_META[eng].short}`,
+        text: `${active ? "✅" : "❌"} ${ENGINE_META[eng].short}`,
         callback_data: `own_eng_tgl_${mode}_${eng}`,
-        style: active ? "success" : "danger",
-        icon_custom_emoji_id: ENGINE_META[eng].icon_id
+        style: active ? "success" : "danger"
       });
     }
     rows.push(r);
   }
   rows.push([
-    { text: "Save & Confirm", callback_data: `own_eng_save_${mode}`, style: "primary", icon_custom_emoji_id: BTN_ICONS.confirm },
-    { text: "Cancel", callback_data: "own_eng_cancel", style: "danger", icon_custom_emoji_id: BTN_ICONS.cancel }
+    { text: "✅ Save & Confirm", callback_data: `own_eng_save_${mode}`, style: "primary" },
+    { text: "❌ Cancel", callback_data: "own_eng_cancel", style: "danger" }
   ]);
   return { inline_keyboard: rows };
 }
@@ -440,7 +384,7 @@ bot.command(["setengine", "removeengine"], async (ctx) => {
 
   await ctx.replyWithHTML(
     `🔐 <b>OWNER ENGINE CONTROL (${isRemove ? "REMOVE" : "SET"} MODE)</b>\n\n` +
-      `Tap engines to toggle (ON / OFF), then press <b>Save & Confirm</b>:\n\n` +
+      `Tap engines to toggle (✅ Active / ❌ Hidden), then press <b>✅ Save & Confirm</b>:\n\n` +
       `Current active: <code>${current.join(", ")}</code>`,
     { reply_markup: buildOwnerEngineKeyboard(current, mode) }
   );
@@ -510,7 +454,7 @@ async function cancelDepositOrder(ctx) {
   return runStartt(ctx);
 }
 
-bot.hears(["Add Balance", "➕ Add Balance"], async (ctx) => {
+bot.hears(["➕ Add Balance", "Add Balance"], async (ctx) => {
   const uid = String(ctx.from.id);
   const KEY = getProp("FG_API_KEY", process.env.FG_API_KEY || "");
   if (!KEY) {
@@ -524,7 +468,7 @@ bot.hears(["Add Balance", "➕ Add Balance"], async (ctx) => {
       `⏳ Minimum deposit: ₹1`,
     {
       reply_markup: {
-        keyboard: [[{ text: "Cancel Order", style: "danger", icon_custom_emoji_id: BTN_ICONS.cancel }]],
+        keyboard: [[{ text: "❌ Cancel Order", style: "danger" }]],
         resize_keyboard: true,
         one_time_keyboard: true
       }
@@ -554,7 +498,7 @@ async function startFamGatewayOrder(ctx, amount) {
 
   await ctx.replyWithHTML(`⏳ <b>Generating UPI QR for ₹${amount}...</b>`, {
     reply_markup: {
-      keyboard: [[{ text: "Cancel Order", style: "danger", icon_custom_emoji_id: BTN_ICONS.cancel }]],
+      keyboard: [[{ text: "❌ Cancel Order", style: "danger" }]],
       resize_keyboard: true
     }
   });
@@ -579,7 +523,7 @@ async function startFamGatewayOrder(ctx, amount) {
         `❌ <b>Order Failed</b>\n📌 <b>Reason:</b> <code>${failReason}</code>`,
         {
           reply_markup: {
-            inline_keyboard: [[{ text: "Try Again", callback_data: "d_retry", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }]]
+            inline_keyboard: [[{ text: "🔄 Try Again", callback_data: "d_retry", style: "primary" }]]
           }
         }
       );
@@ -601,8 +545,8 @@ async function startFamGatewayOrder(ctx, amount) {
       parse_mode: "HTML",
       reply_markup: {
         inline_keyboard: [
-          [{ text: "Open Web / UPI Checkout", url: d.checkout_url, style: "success", icon_custom_emoji_id: BTN_ICONS.balance }],
-          [{ text: "Cancel Order", callback_data: "d_cancel", style: "danger", icon_custom_emoji_id: BTN_ICONS.cancel }]
+          [{ text: "💳 Open Web / UPI Checkout", url: d.checkout_url, style: "success" }],
+          [{ text: "❌ Cancel Order", callback_data: "d_cancel", style: "danger" }]
         ]
       }
     });
@@ -651,28 +595,15 @@ async function startFamGatewayOrder(ctx, amount) {
           const username = getProp(`${uid}_username`, "NoUsername");
           const name = getProp(`${uid}_name`, "NoName");
 
-          const logChannel = getProp("log_channel");
-          if (logChannel) {
-            bot.telegram.sendMessage(
-              logChannel,
-              `💰 <b>BALANCE ADDED (AUTO)</b>\n\n👤 Name: ${name}\n🔗 Username: @${username}\n🆔 ID: <code>${uid}</code>\n\n` +
-                `💰 Amount: ${addAmt} INR\n📊 New Balance: ${newBal} INR\n🧾 UTR: ${txnId}\n🕒 ${dateStr}`,
-              { parse_mode: "HTML" }
-            ).catch(() => {});
-          }
-
-          if (MAIN_ADMIN_ID) {
-            bot.telegram.sendMessage(
-              MAIN_ADMIN_ID,
-              `✅ <b>Auto Deposit</b>\n\n👤 Name: ${name}\n🔗 Username: @${username}\n🆔 User ID: <code>${uid}</code>\n\n` +
-                `💰 Added: ${addAmt} INR\n📊 New Balance: ${newBal} INR\n🧾 UTR: ${txnId}\n🕒 ${dateStr}`,
-              { parse_mode: "HTML" }
-            ).catch(() => {});
-          }
+          await notifyAdminAndLog(
+            `💰 <b>BALANCE ADDED (AUTO DEPOSIT)</b>\n━━━━━━━━━━━━━━━━━━\n` +
+              `👤 Name: ${name}\n🔗 Username: @${username}\n🆔 ID: <code>${uid}</code>\n\n` +
+              `💵 Added: <b>₹${addAmt}</b>\n📊 New Balance: <b>₹${newBal}</b>\n🧾 UTR: <code>${txnId}</code>\n🕒 ${dateStr}`
+          );
 
           await bot.telegram.sendMessage(
             uid,
-            `✅ <b>Payment Deposited</b>\n\n💰 ${addAmt} INR added.\n📊 Current Balance: ${newBal} INR\n🧾 Txn: ${txnId}`,
+            `✅ <b>Payment Deposited</b>\n\n💰 ₹${addAmt} added.\n📊 Current Balance: ₹${newBal}\n🧾 Txn: <code>${txnId}</code>`,
             { parse_mode: "HTML", ...getMainKeyboard() }
           ).catch(() => {});
         } else if (r.status === "expired") {
@@ -699,7 +630,7 @@ async function startFamGatewayOrder(ctx, amount) {
   } catch (err) {
     return ctx.replyWithHTML(
       `⚠️ <b>QR Generate Nahi Ho Paaya!</b>\n📌 <b>Reason:</b> <code>${String(err.message || err).substring(0, 150)}</code>`,
-      { reply_markup: { inline_keyboard: [[{ text: "Retry Deposit", callback_data: "d_retry", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }]] } }
+      { reply_markup: { inline_keyboard: [[{ text: "🔄 Retry Deposit", callback_data: "d_retry", style: "primary" }]] } }
     );
   }
 }
@@ -721,7 +652,7 @@ bot.command(["setlog", "setlogchannel"], async (ctx) => {
   const parts = ctx.message.text.trim().split(/\s+/);
   if (parts.length >= 2) {
     setProp("log_channel", parts[1].trim());
-    return ctx.replyWithHTML(`✅ Private Log Channel set: <code>${parts[1].trim()}</code>`);
+    return ctx.replyWithHTML(`✅ Private Backup Log Channel set: <code>${parts[1].trim()}</code>`);
   }
   setUserState(ctx.from.id, { action: "set_log_channel" });
   return ctx.replyWithHTML("📢 Apna Private Log Channel ID (`-100...` ya `@channel`) bhejein:");
@@ -850,8 +781,8 @@ bot.command(["fakeprice", "testprice"], async (ctx) => {
   return ctx.replyWithHTML(`💲 <b>Test Prices Applied!</b>\n🎯 Target: <code>${target.toUpperCase()}</code>\n🔄 Plans Updated: <b>${updated}</b>`);
 });
 
-// ---------- PURCHASE FLOW (ANIMATED ENGINE LOGO BUTTONS) ----------
-bot.hears(["Purchase Product", "🛒 Purchase Product"], async (ctx) => {
+// ---------- PURCHASE FLOW ----------
+bot.hears(["🛒 Purchase Product", "Purchase Product"], async (ctx) => {
   clearUserState(ctx.from.id);
   const enabled = getEnabledEngines();
   const kb = [];
@@ -860,13 +791,12 @@ bot.hears(["Purchase Product", "🛒 Purchase Product"], async (ctx) => {
     for (const eng of enabled.slice(i, i + 2)) {
       row.push({
         text: ENGINE_META[eng].label,
-        style: ENGINE_META[eng].priceStyle,
-        icon_custom_emoji_id: ENGINE_META[eng].icon_id
+        style: ENGINE_META[eng].priceStyle
       });
     }
     kb.push(row);
   }
-  kb.push([{ text: "Cancel", style: "danger", icon_custom_emoji_id: BTN_ICONS.cancel }]);
+  kb.push([{ text: "❌ Cancel", style: "danger" }]);
 
   await ctx.replyWithHTML(`🛒 <b>Select Engine to Purchase:</b>`, {
     reply_markup: { keyboard: kb, resize_keyboard: true }
@@ -885,13 +815,13 @@ async function showSelectGameMenu(ctx, app) {
   const isCarromOnly = app === "shinigami" || app === "kuro";
   const keyboardRows = isCarromOnly
     ? [
-        [{ text: "Carrom", style: meta.styleCarrom, icon_custom_emoji_id: GAME_ICONS.carrom }],
-        [{ text: "Back", style: "danger", icon_custom_emoji_id: BTN_ICONS.back }]
+        [{ text: "Carrom", style: meta.styleCarrom }],
+        [{ text: "🔙 Back", style: "danger" }]
       ]
     : [
-        [{ text: "8BP", style: meta.style8bp, icon_custom_emoji_id: GAME_ICONS["8bp"] }],
-        [{ text: "Carrom", style: meta.styleCarrom, icon_custom_emoji_id: GAME_ICONS.carrom }],
-        [{ text: "Back", style: "danger", icon_custom_emoji_id: BTN_ICONS.back }]
+        [{ text: "8BP", style: meta.style8bp }],
+        [{ text: "Carrom", style: meta.styleCarrom }],
+        [{ text: "🔙 Back", style: "danger" }]
       ];
 
   await ctx.replyWithHTML(
@@ -909,10 +839,9 @@ async function showSelectGameMenu(ctx, app) {
         inline_keyboard: [
           [
             {
-              text: `Check ${APP_NAMES[app].split(" ")[0]} Price`,
+              text: `${meta.short} 💰 Check Price`,
               callback_data: `price_eng_${app}`,
-              style: meta.priceStyle,
-              icon_custom_emoji_id: BTN_ICONS.prices
+              style: meta.priceStyle
             }
           ]
         ]
@@ -921,13 +850,13 @@ async function showSelectGameMenu(ctx, app) {
   );
 }
 
-bot.hears(["SNAKE ENGINE", "Snake Engine", "🐍 Snake Engine"], (ctx) => showSelectGameMenu(ctx, "snake"));
-bot.hears(["KOS ENGINE", "Kos Engine", "KOS Engine", "🚀 Kos Engine"], (ctx) => showSelectGameMenu(ctx, "kos"));
-bot.hears(["BOLT ENGINE", "Bolt Engine", "⚡ Bolt Engine"], (ctx) => showSelectGameMenu(ctx, "bolt"));
-bot.hears(["AIM AI", "AimAI", "AimAi", "🤖 AimAI"], (ctx) => showSelectGameMenu(ctx, "aimai"));
-bot.hears(["SHINIGAMI ENGINE", "Shinigami", "🥷 Shinigami"], (ctx) => showSelectGameMenu(ctx, "shinigami"));
-bot.hears(["REXO ENGINE", "Rexo Engine", "Rexo", "🦖 Rexo Engine"], (ctx) => showSelectGameMenu(ctx, "rexo"));
-bot.hears(["KURO ENGINE", "Kuro Engine", "Kuro", "🖤 Kuro Engine"], (ctx) => showSelectGameMenu(ctx, "kuro"));
+bot.hears(["🐍 SNAKE ENGINE", "SNAKE ENGINE", "Snake Engine"], (ctx) => showSelectGameMenu(ctx, "snake"));
+bot.hears(["🚀 KOS ENGINE", "KOS ENGINE", "Kos Engine"], (ctx) => showSelectGameMenu(ctx, "kos"));
+bot.hears(["⚡ BOLT ENGINE", "BOLT ENGINE", "Bolt Engine"], (ctx) => showSelectGameMenu(ctx, "bolt"));
+bot.hears(["🤖 AIM AI", "AIM AI", "AimAI"], (ctx) => showSelectGameMenu(ctx, "aimai"));
+bot.hears(["🥷 SHINIGAMI ENGINE", "SHINIGAMI ENGINE", "Shinigami"], (ctx) => showSelectGameMenu(ctx, "shinigami"));
+bot.hears(["🦖 REXO ENGINE", "REXO ENGINE", "Rexo Engine"], (ctx) => showSelectGameMenu(ctx, "rexo"));
+bot.hears(["🖤 KURO ENGINE", "KURO ENGINE", "Kuro Engine"], (ctx) => showSelectGameMenu(ctx, "kuro"));
 
 // ---------- PRICES MENU ----------
 async function sendAllEnginesPriceList(ctx) {
@@ -937,16 +866,15 @@ async function sendAllEnginesPriceList(ctx) {
   }
 }
 
-bot.hears(["Prices", "💰 Prices"], async (ctx) => {
+bot.hears(["💰 Prices", "Prices"], async (ctx) => {
   const enabled = getEnabledEngines();
-  const rows = [[{ text: "All Engines Price List", callback_data: "price_all_engines", style: "success", icon_custom_emoji_id: BTN_ICONS.prices }]];
+  const rows = [[{ text: "📋 All Engines Price List", callback_data: "price_all_engines", style: "success" }]];
   for (let i = 0; i < enabled.length; i += 2) {
     rows.push(
       enabled.slice(i, i + 2).map((eng) => ({
         text: ENGINE_META[eng].short,
         callback_data: `price_eng_${eng}`,
-        style: ENGINE_META[eng].priceStyle,
-        icon_custom_emoji_id: ENGINE_META[eng].icon_id
+        style: ENGINE_META[eng].priceStyle
       }))
     );
   }
@@ -990,9 +918,9 @@ async function showSelectDurationMenu(ctx) {
     return ctx.replyWithHTML("⏳ Select Duration", {
       reply_markup: {
         keyboard: [
-          [{ text: "3 Days", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }, { text: "10 Days", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }],
-          [{ text: "30 Days", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }, { text: "90 Days", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }],
-          [{ text: "Back", style: "danger", icon_custom_emoji_id: BTN_ICONS.back }]
+          [{ text: "3 Days", style: "primary" }, { text: "10 Days", style: "primary" }],
+          [{ text: "30 Days", style: "success" }, { text: "90 Days", style: "success" }],
+          [{ text: "🔙 Back", style: "danger" }]
         ],
         resize_keyboard: true
       }
@@ -1003,9 +931,9 @@ async function showSelectDurationMenu(ctx) {
     return ctx.replyWithHTML("⏳ Select Duration", {
       reply_markup: {
         keyboard: [
-          [{ text: "1 Day", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }, { text: "7 Days", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }],
-          [{ text: "15 Days", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }, { text: "30 Days", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }],
-          [{ text: "Back", style: "danger", icon_custom_emoji_id: BTN_ICONS.back }]
+          [{ text: "1 Day", style: "primary" }, { text: "7 Days", style: "primary" }],
+          [{ text: "15 Days", style: "success" }, { text: "30 Days", style: "success" }],
+          [{ text: "🔙 Back", style: "danger" }]
         ],
         resize_keyboard: true
       }
@@ -1014,12 +942,12 @@ async function showSelectDurationMenu(ctx) {
 
   if (engine === "bolt") {
     const boltKeyboard = [
-      [{ text: "1 Day", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }, { text: "3 Days", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }],
-      [{ text: "7 Days", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }, { text: "15 Days", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }]
+      [{ text: "1 Day", style: "success" }, { text: "3 Days", style: "primary" }],
+      [{ text: "7 Days", style: "success" }, { text: "15 Days", style: "primary" }]
     ];
-    if (game === "8bp") boltKeyboard.push([{ text: "30 Days", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }]);
-    else boltKeyboard.push([{ text: "30 Days", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }, { text: "90 Days", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }]);
-    boltKeyboard.push([{ text: "Back", style: "danger", icon_custom_emoji_id: BTN_ICONS.back }]);
+    if (game === "8bp") boltKeyboard.push([{ text: "30 Days", style: "success" }]);
+    else boltKeyboard.push([{ text: "30 Days", style: "success" }, { text: "90 Days", style: "primary" }]);
+    boltKeyboard.push([{ text: "🔙 Back", style: "danger" }]);
     return ctx.replyWithHTML("⏳ Select Bolt Duration", {
       reply_markup: { keyboard: boltKeyboard, resize_keyboard: true }
     });
@@ -1029,10 +957,10 @@ async function showSelectDurationMenu(ctx) {
     return ctx.replyWithHTML(`⏳ Select ${APP_NAMES[engine]} Duration`, {
       reply_markup: {
         keyboard: [
-          [{ text: "1 Day", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }, { text: "3 Days", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }],
-          [{ text: "7 Days", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }, { text: "15 Days", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }],
-          [{ text: "30 Days", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }, { text: "90 Days", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }],
-          [{ text: "Back", style: "danger", icon_custom_emoji_id: BTN_ICONS.back }]
+          [{ text: "1 Day", style: "success" }, { text: "3 Days", style: "primary" }],
+          [{ text: "7 Days", style: "success" }, { text: "15 Days", style: "primary" }],
+          [{ text: "30 Days", style: "success" }, { text: "90 Days", style: "primary" }],
+          [{ text: "🔙 Back", style: "danger" }]
         ],
         resize_keyboard: true
       }
@@ -1078,18 +1006,14 @@ async function showConfirmPurchase(ctx) {
     const fullName = `${ctx.from.first_name || ""} ${ctx.from.last_name || ""}`.trim();
     const username = ctx.from.username ? `@${ctx.from.username}` : "NoUsername";
 
-    if (MAIN_ADMIN_ID) {
-      bot.telegram.sendMessage(
-        MAIN_ADMIN_ID,
-        `🚨 <b>PRICE NOT SET — ADMIN REQUEST</b>\n━━━━━━━━━━━━━━━━━━\n` +
-          `👤 <b>User:</b> ${fullName} (${username})\n🆔 <b>User ID:</b> <code>${uid}</code>\n` +
-          `👑 <b>Role:</b> ${role}\n💰 <b>Balance:</b> ₹${bal}\n\n` +
-          `📦 <b>Product:</b> ${appName}\n🎮 <b>Game:</b> ${game.toUpperCase()}\n` +
-          `⏳ <b>Duration:</b> ${duration} Days\n🔑 <b>Key Code:</b> <code>${baseKey}</code>\n\n` +
-          `👉 Set price using /managePrices or /addreseller`,
-        { parse_mode: "HTML" }
-      ).catch(() => {});
-    }
+    await notifyAdminAndLog(
+      `🚨 <b>PRICE NOT SET — ADMIN REQUEST</b>\n━━━━━━━━━━━━━━━━━━\n` +
+        `👤 <b>User:</b> ${fullName} (${username})\n🆔 <b>User ID:</b> <code>${uid}</code>\n` +
+        `👑 <b>Role:</b> ${role}\n💰 <b>Balance:</b> ₹${bal}\n\n` +
+        `📦 <b>Product:</b> ${appName}\n🎮 <b>Game:</b> ${game.toUpperCase()}\n` +
+        `⏳ <b>Duration:</b> ${duration} Days\n🔑 <b>Key Code:</b> <code>${baseKey}</code>\n\n` +
+        `👉 Set price using /managePrices or /addreseller`
+    );
 
     return ctx.replyWithHTML(
       `⚠️ <b>Price Not Confirmed / Set Yet!</b>\n\n📦 Product: ${appName}\n🎮 Game: ${game.toUpperCase()}\n⏳ Duration: ${duration} Days\n\n` +
@@ -1106,8 +1030,8 @@ async function showConfirmPurchase(ctx) {
       if (i + 1 <= maxQty) row.push({ text: `${i + 1} Keys`, style: "primary" });
       keyboard.push(row);
     }
-    if (stockCount > 10) keyboard.push([{ text: "All Stock", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }]);
-    keyboard.push([{ text: "Cancel", style: "danger", icon_custom_emoji_id: BTN_ICONS.cancel }]);
+    if (stockCount > 10) keyboard.push([{ text: "📦 All Stock", style: "success" }]);
+    keyboard.push([{ text: "❌ Cancel", style: "danger" }]);
 
     setUserState(uid, { action: "reseller_select_qty", key: baseKey, price, stockCount, appName, game, duration });
     return ctx.replyWithHTML(
@@ -1126,8 +1050,8 @@ async function showConfirmPurchase(ctx) {
         reply_markup: {
           keyboard: [
             [
-              { text: "Yes", style: "success", icon_custom_emoji_id: BTN_ICONS.confirm },
-              { text: "No", style: "danger", icon_custom_emoji_id: BTN_ICONS.cancel }
+              { text: "✅ Yes", style: "success" },
+              { text: "❌ No", style: "danger" }
             ]
           ],
           resize_keyboard: true
@@ -1146,7 +1070,7 @@ bot.hears(["1 Day", "3 Days", "7 Days", "10 Days", "15 Days", "30 Days", "90 Day
   await showConfirmPurchase(ctx);
 });
 
-// ---------- COMPLETE PURCHASE & DELIVER ----------
+// ---------- COMPLETE PURCHASE & DELIVER (+ SALE & STOCK ALERTS TO ADMIN & PRIVATE LOG) ----------
 async function completePurchase(ctx, key, qty) {
   const uid = String(ctx.from.id);
   const priceEach = getPrice(uid, key);
@@ -1155,6 +1079,11 @@ async function completePurchase(ctx, key, qty) {
   const rawStock = getStockArr(key, true);
   const visibleStock = adminFlag ? rawStock : rawStock.filter((k) => !String(k).startsWith("TEST-"));
   const bal = getBalance(uid);
+
+  const fullName = `${ctx.from.first_name || ""} ${ctx.from.last_name || ""}`.trim() || "Unknown";
+  const username = ctx.from.username ? `@${ctx.from.username}` : "NoUsername";
+  const role = isReseller(uid) ? "Reseller" : "User";
+  const dateStr = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
 
   if (priceEach <= 0) {
     clearUserState(uid);
@@ -1166,6 +1095,11 @@ async function completePurchase(ctx, key, qty) {
   }
   if (visibleStock.length < qty) {
     clearUserState(uid);
+    await notifyAdminAndLog(
+      `🚨 <b>STOCK OUT ALERT (USER FAILED BUY)</b>\n━━━━━━━━━━━━━━━━━━\n` +
+        `👤 <b>User:</b> ${fullName} (${username})\n🆔 <b>ID:</b> <code>${uid}</code>\n` +
+        `📦 <b>Plan:</b> <code>${key}</code>\n🔢 <b>Needed:</b> ${qty} | <b>Available:</b> ${visibleStock.length}\n🕒 ${dateStr}`
+    );
     return ctx.replyWithHTML(`🔴 <b>Not enough stock!</b> Only <b>${visibleStock.length}</b> left.`, getMainKeyboard());
   }
 
@@ -1177,21 +1111,48 @@ async function completePurchase(ctx, key, qty) {
   }
 
   setProp(`${key}_stock`, remaining);
-  setBalance(uid, bal - total);
+  const newBal = bal - total;
+  setBalance(uid, newBal);
 
   let hist = getProp(`${uid}_history`, []);
   if (!Array.isArray(hist)) hist = [];
-  hist.unshift({ item: `${key} x${qty}`, price: total, key: delivered.join(", "), date: new Date().toLocaleString("en-IN") });
+  hist.unshift({ item: `${key} x${qty}`, price: total, key: delivered.join(", "), date: dateStr });
   setProp(`${uid}_history`, hist.slice(0, 20));
 
   clearUserState(uid);
   const keysBlock = delivered.map((k) => `<code>${k}</code>`).join("\n");
+
   await ctx.replyWithHTML(
     `🟢 <b>Purchase Successful!</b>\n━━━━━━━━━━━━━━━━━━\n` +
       `📦 <b>Plan:</b> <code>${key}</code>\n🔢 <b>Qty:</b> ${qty}\n💵 <b>Paid:</b> ₹${total}\n\n` +
-      `🔑 <b>Your Key${qty > 1 ? "s" : ""}:</b>\n${keysBlock}\n\n💰 Remaining Balance: <b>₹${bal - total}</b>`,
+      `🔑 <b>Your Key${qty > 1 ? "s" : ""}:</b>\n${keysBlock}\n\n💰 Remaining Balance: <b>₹${newBal}</b>`,
     getMainKeyboard()
   );
+
+  // ADMIN & PRIVATE LOG CHANNEL SALE BACKUP
+  const leftCount = remaining.filter((k) => !String(k).startsWith("TEST-")).length;
+  await notifyAdminAndLog(
+    `🛒 <b>NEW KEY SOLD (BACKUP LOG)</b>\n━━━━━━━━━━━━━━━━━━\n` +
+      `👤 <b>Name:</b> ${fullName}\n🔗 <b>Username:</b> ${username}\n🆔 <b>User ID:</b> <code>${uid}</code>\n👑 <b>Role:</b> ${role}\n\n` +
+      `📦 <b>Plan:</b> <code>${key}</code>\n🔢 <b>Qty:</b> ${qty}\n💰 <b>Total Paid:</b> ₹${total}\n💳 <b>User Bal Left:</b> ₹${newBal}\n` +
+      `📊 <b>Stock Left:</b> ${leftCount}\n\n` +
+      `🔑 <b>Delivered Key${qty > 1 ? "s" : ""}:</b>\n${keysBlock}\n\n🕒 ${dateStr}`
+  );
+
+  // LOW / ZERO STOCK ALERT
+  if (leftCount === 0) {
+    await notifyAdminAndLog(
+      `🚨 <b>STOCK ZERO ALERT!</b>\n━━━━━━━━━━━━━━━━━━\n` +
+        `📦 <b>Plan:</b> <code>${key}</code>\n` +
+        `❌ Stock khatam ho chuka hai! Turant refill karein.\n🕒 ${dateStr}`
+    );
+  } else if (leftCount <= 3) {
+    await notifyAdminAndLog(
+      `⚠️ <b>LOW STOCK ALERT!</b>\n━━━━━━━━━━━━━━━━━━\n` +
+        `📦 <b>Plan:</b> <code>${key}</code>\n` +
+        `📊 Sirf <b>${leftCount}</b> key${leftCount > 1 ? "s" : ""} bachi hain!\n🕒 ${dateStr}`
+    );
+  }
 }
 
 // ---------- /addreseller & resellerGridInput ----------
@@ -1245,34 +1206,35 @@ async function sendAdminPanel(ctx) {
   for (let i = 0; i < enabled.length; i += 2) {
     rows.push(
       enabled.slice(i, i + 2).map((eng) => ({
-        text: `Upload ${ENGINE_META[eng].short}`,
+        text: `📦 Upload ${ENGINE_META[eng].short}`,
         callback_data: `stock_engine_${eng}`,
-        style: ENGINE_META[eng].priceStyle,
-        icon_custom_emoji_id: ENGINE_META[eng].icon_id
+        style: ENGINE_META[eng].priceStyle
       }))
     );
   }
   rows.push([
-    { text: "View Stock", callback_data: "open_stock_menu", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock },
-    { text: "Set User Price", callback_data: "manage_prices_menu", style: "success", icon_custom_emoji_id: BTN_ICONS.prices }
+    { text: "📊 View Stock", callback_data: "open_stock_menu", style: "primary" },
+    { text: "💲 Set User Price", callback_data: "manage_prices_menu", style: "success" }
   ]);
   rows.push([
-    { text: "Set FamAPI Key", callback_data: "admin_set_famapi", style: "primary", icon_custom_emoji_id: BTN_ICONS.balance },
-    { text: "View Resellers", callback_data: "admin_view_resellers", style: "success", icon_custom_emoji_id: BTN_ICONS.confirm }
+    { text: "🔑 Set FamAPI Key", callback_data: "admin_set_famapi", style: "primary" },
+    { text: "💼 View Resellers", callback_data: "admin_view_resellers", style: "success" }
   ]);
   rows.push([
-    { text: "Private Log", callback_data: "admin_set_log", style: "primary" },
-    { text: "User Log", callback_data: "admin_set_user_log", style: "primary" }
+    { text: "📢 Private Log Channel", callback_data: "admin_set_log", style: "primary" },
+    { text: "📣 Public User Log", callback_data: "admin_set_user_log", style: "danger" }
   ]);
   rows.push([
-    { text: "Remove Reseller", callback_data: "admin_rem_reseller", style: "danger", icon_custom_emoji_id: BTN_ICONS.cancel },
-    { text: "Broadcast", callback_data: "admin_broadcast", style: "success", icon_custom_emoji_id: BTN_ICONS.purchase }
+    { text: "🚫 Remove Reseller", callback_data: "admin_rem_reseller", style: "danger" },
+    { text: "📢 Broadcast", callback_data: "admin_broadcast", style: "success" }
   ]);
 
+  const currentLog = getProp("log_channel", "Not Set");
   await ctx.replyWithHTML(
     `👋 <b>Hello ${ctx.from.first_name}</b>\n\n` +
       `Welcome to <b>Admin Panel</b> of @${ctx.botInfo.username}\n` +
       `🗄️ <b>DB:</b> PostgreSQL Connected\n` +
+      `📢 <b>Private Log:</b> <code>${currentLog}</code>\n\n` +
       `• Add Balance: <code>/addbalance USERID AMOUNT</code>\n` +
       `• Team List: <code>/teamlist</code>\n` +
       `• Fake Stock: <code>/fake all</code> | <code>/unfake all</code>\n` +
@@ -1302,8 +1264,7 @@ async function showManagePricesEngine(ctx, engine) {
       enabled.slice(i, i + 2).map((eng) => ({
         text: ENGINE_META[eng].short,
         callback_data: `mp_${eng}`,
-        style: ENGINE_META[eng].priceStyle,
-        icon_custom_emoji_id: ENGINE_META[eng].icon_id
+        style: ENGINE_META[eng].priceStyle
       }))
     );
   }
@@ -1325,14 +1286,13 @@ bot.action(/^mp_(.+)$/, async (ctx) => {
 // ---------- CHECK STOCK MENU ----------
 async function showStockSelectionMenu(ctx) {
   const enabled = getEnabledEngines();
-  const rows = [[{ text: "All Engines Stock", callback_data: "view_all_stock", style: "success", icon_custom_emoji_id: BTN_ICONS.stock }]];
+  const rows = [[{ text: "📊 All Engines Stock", callback_data: "view_all_stock", style: "success" }]];
   for (let i = 0; i < enabled.length; i += 2) {
     rows.push(
       enabled.slice(i, i + 2).map((eng) => ({
         text: ENGINE_META[eng].short,
         callback_data: `check_stk_${eng}`,
-        style: ENGINE_META[eng].priceStyle,
-        icon_custom_emoji_id: ENGINE_META[eng].icon_id
+        style: ENGINE_META[eng].priceStyle
       }))
     );
   }
@@ -1355,7 +1315,7 @@ async function showAllStock(ctx) {
   await ctx.replyWithHTML(msg.trim());
 }
 
-bot.hears(["Check Stock", "📦 Check Stock"], showStockSelectionMenu);
+bot.hears(["📦 Check Stock", "Check Stock"], showStockSelectionMenu);
 bot.command(["viewStock", "viewstock", "stock"], showStockSelectionMenu);
 bot.action("open_stock_menu", async (ctx) => {
   await ctx.answerCbQuery();
@@ -1393,14 +1353,14 @@ async function promptStockGame(ctx, eng) {
   setProp(`stk_eng_${ctx.from.id}`, eng);
   if (eng === "shinigami" || eng === "kuro") {
     return ctx.reply("Select Game:", {
-      reply_markup: { inline_keyboard: [[{ text: "Carrom", callback_data: "stk_game_carrom", icon_custom_emoji_id: GAME_ICONS.carrom }]] }
+      reply_markup: { inline_keyboard: [[{ text: "🎯 Carrom", callback_data: "stk_game_carrom", style: "success" }]] }
     });
   }
   return ctx.reply("Select Game:", {
     reply_markup: {
       inline_keyboard: [
-        [{ text: "8 Ball Pool", callback_data: "stk_game_8bp", icon_custom_emoji_id: GAME_ICONS["8bp"] }],
-        [{ text: "Carrom", callback_data: "stk_game_carrom", icon_custom_emoji_id: GAME_ICONS.carrom }]
+        [{ text: "🎱 8 Ball Pool", callback_data: "stk_game_8bp", style: "primary" }],
+        [{ text: "🎯 Carrom", callback_data: "stk_game_carrom", style: "success" }]
       ]
     }
   });
@@ -1422,27 +1382,27 @@ bot.action(/^stk_game_(.+)$/, async (ctx) => {
   let rows = [];
   if (eng === "snake") {
     rows = [
-      [{ text: "3 Days", callback_data: "stk_dur_3" }, { text: "10 Days", callback_data: "stk_dur_10" }],
-      [{ text: "30 Days", callback_data: "stk_dur_30" }, { text: "90 Days", callback_data: "stk_dur_90" }]
+      [{ text: "3 Days", callback_data: "stk_dur_3", style: "primary" }, { text: "10 Days", callback_data: "stk_dur_10", style: "primary" }],
+      [{ text: "30 Days", callback_data: "stk_dur_30", style: "success" }, { text: "90 Days", callback_data: "stk_dur_90", style: "success" }]
     ];
   } else if (eng === "kos") {
     rows = [
-      [{ text: "1 Day", callback_data: "stk_dur_1" }, { text: "7 Days", callback_data: "stk_dur_7" }],
-      [{ text: "15 Days", callback_data: "stk_dur_15" }, { text: "30 Days", callback_data: "stk_dur_30" }]
+      [{ text: "1 Day", callback_data: "stk_dur_1", style: "primary" }, { text: "7 Days", callback_data: "stk_dur_7", style: "primary" }],
+      [{ text: "15 Days", callback_data: "stk_dur_15", style: "success" }, { text: "30 Days", callback_data: "stk_dur_30", style: "success" }]
     ];
   } else if (eng === "bolt") {
     rows = [
-      [{ text: "1 Day", callback_data: "stk_dur_1" }, { text: "3 Days", callback_data: "stk_dur_3" }],
-      [{ text: "7 Days", callback_data: "stk_dur_7" }, { text: "15 Days", callback_data: "stk_dur_15" }],
+      [{ text: "1 Day", callback_data: "stk_dur_1", style: "success" }, { text: "3 Days", callback_data: "stk_dur_3", style: "primary" }],
+      [{ text: "7 Days", callback_data: "stk_dur_7", style: "success" }, { text: "15 Days", callback_data: "stk_dur_15", style: "primary" }],
       game === "8bp"
-        ? [{ text: "30 Days", callback_data: "stk_dur_30" }]
-        : [{ text: "30 Days", callback_data: "stk_dur_30" }, { text: "90 Days", callback_data: "stk_dur_90" }]
+        ? [{ text: "30 Days", callback_data: "stk_dur_30", style: "success" }]
+        : [{ text: "30 Days", callback_data: "stk_dur_30", style: "success" }, { text: "90 Days", callback_data: "stk_dur_90", style: "primary" }]
     ];
   } else {
     rows = [
-      [{ text: "1 Day", callback_data: "stk_dur_1" }, { text: "3 Days", callback_data: "stk_dur_3" }],
-      [{ text: "7 Days", callback_data: "stk_dur_7" }, { text: "15 Days", callback_data: "stk_dur_15" }],
-      [{ text: "30 Days", callback_data: "stk_dur_30" }, { text: "90 Days", callback_data: "stk_dur_90" }]
+      [{ text: "1 Day", callback_data: "stk_dur_1", style: "success" }, { text: "3 Days", callback_data: "stk_dur_3", style: "primary" }],
+      [{ text: "7 Days", callback_data: "stk_dur_7", style: "success" }, { text: "15 Days", callback_data: "stk_dur_15", style: "primary" }],
+      [{ text: "30 Days", callback_data: "stk_dur_30", style: "success" }, { text: "90 Days", callback_data: "stk_dur_90", style: "primary" }]
     ];
   }
 
@@ -1460,14 +1420,14 @@ bot.action(/^stk_dur_(.+)$/, async (ctx) => {
 });
 
 // ---------- BALANCE & HISTORY ----------
-bot.hears(["Check Balance", "💳 Check Balance"], (ctx) => {
+bot.hears(["💳 Check Balance", "Check Balance"], (ctx) => {
   const uid = String(ctx.from.id);
   ctx.replyWithHTML(
     `💳 <b>Balance Info</b>\n🆔 ID: <code>${uid}</code>\n👑 Role: ${isReseller(uid) ? "Reseller" : "User"}\n💰 Balance: <b>₹${getBalance(uid)}</b>`
   );
 });
 
-bot.hears(["Purchase History", "🧾 Purchase History"], (ctx) => {
+bot.hears(["🧾 Purchase History", "Purchase History"], (ctx) => {
   const hist = getProp(`${ctx.from.id}_history`, []);
   if (!Array.isArray(hist) || hist.length === 0) return ctx.replyWithHTML("🧾 Abhi koi purchase history nahi hai.");
   const text = hist.slice(0, 10).map((h, i) => `${i + 1}. <code>${h.item}</code> — ₹${h.price}\n🔑 <code>${h.key}</code>`).join("\n\n");
@@ -1484,8 +1444,8 @@ const simpleAction = (cb, action, msg) =>
   });
 
 simpleAction("admin_set_famapi", "set_fam_api", "🔑 Apni <b>FamGateway API Key (`FG_API_KEY`)</b> paste karke bhejein:");
-simpleAction("admin_set_log", "set_log_channel", "📢 Apna Private Log Channel ID (`-100...` ya `@channel`) bhejein:");
-simpleAction("admin_set_user_log", "set_user_log_channel", "📣 Apna Public User Log Channel ID (`-100...` ya `@channel`) bhejein:");
+simpleAction("admin_set_log", "set_log_channel", "📢 Apna Private Backup Log Channel ID (<code>-100...</code>) bhejein:\n<i>(Bot ko us channel mein Admin banakar bhejna zaroori hai.)</i>");
+simpleAction("admin_set_user_log", "set_user_log_channel", "📣 Apna Public User Log Channel ID (<code>-100...</code> ya <code>@channel</code>) bhejein:");
 simpleAction("admin_rem_reseller", "rem_reseller", "🚫 Hatane ke liye Reseller User ID bhejein:");
 simpleAction("admin_broadcast", "broadcast", "📢 Broadcast message likh kar bhejein:");
 
@@ -1512,13 +1472,13 @@ bot.on("text", async (ctx) => {
     if (isNaN(amount) || amount < 1) {
       return ctx.replyWithHTML(
         `❌ <b>Invalid Amount:</b> Sahi number likhein (minimum ₹1).`,
-        { reply_markup: { inline_keyboard: [[{ text: "Try Again", callback_data: "d_retry", style: "primary", icon_custom_emoji_id: BTN_ICONS.stock }]] } }
+        { reply_markup: { inline_keyboard: [[{ text: "🔄 Try Again", callback_data: "d_retry", style: "primary" }]] } }
       );
     }
     return startFamGatewayOrder(ctx, amount);
   }
 
-  if (state.action === "user_yes_no" && (txt === "Yes" || txt === "✅ Yes")) {
+  if (state.action === "user_yes_no" && (txt === "✅ Yes" || txt === "Yes")) {
     const bal = getBalance(uid);
     const stockCount = getStockArr(state.key, isAdmin(ctx.from.id)).length;
     if (bal < state.price) {
@@ -1527,6 +1487,9 @@ bot.on("text", async (ctx) => {
     }
     if (stockCount <= 0) {
       clearUserState(uid);
+      await notifyAdminAndLog(
+        `🚨 <b>STOCK OUT ALERT</b>\n📦 Product: ${state.appName} (${state.game.toUpperCase()} - ${state.duration} Days)\n👤 User tried buying: <code>${uid}</code>`
+      );
       return ctx.replyWithHTML(`🔴 <b>Out of Stock!</b>\n📦 Product: ${state.appName} (${state.game.toUpperCase()} - ${state.duration} Days)`, getMainKeyboard());
     }
 
@@ -1535,13 +1498,13 @@ bot.on("text", async (ctx) => {
       `🧾 <b>FINAL ORDER INVOICE</b>\n━━━━━━━━━━━━━━━━━━\n` +
         `📦 Product: ${state.appName}\n🎮 Game: ${state.game.toUpperCase()}\n⏳ Duration: ${state.duration} Days\n` +
         `🔢 Quantity: <b>1 Key</b>\n💰 <b>Total Payable: ₹${state.price}</b>\n💳 Remaining Balance After Pay: ₹${bal - state.price}\n\n` +
-        `Tap <b>Confirm Order</b> to receive your key instantly:`,
+        `Tap <b>✅ Confirm Order</b> to receive your key instantly:`,
       {
         reply_markup: {
           keyboard: [
             [
-              { text: "Confirm Order", style: "success", icon_custom_emoji_id: BTN_ICONS.confirm },
-              { text: "Cancel", style: "danger", icon_custom_emoji_id: BTN_ICONS.cancel }
+              { text: "✅ Confirm Order", style: "success" },
+              { text: "❌ Cancel", style: "danger" }
             ]
           ],
           resize_keyboard: true
@@ -1573,13 +1536,13 @@ bot.on("text", async (ctx) => {
       `🧾 <b>FINAL RESELLER INVOICE</b>\n━━━━━━━━━━━━━━━━━━\n` +
         `📦 Product: ${state.appName}\n🎮 Game: ${state.game.toUpperCase()}\n⏳ Duration: ${state.duration} Days\n` +
         `🔢 Quantity: <b>${qty} Key${qty > 1 ? "s" : ""}</b>\n💵 Rate: ₹${state.price}/key\n💰 <b>Total Payable: ₹${total}</b>\n` +
-        `💳 Remaining Balance After Pay: ₹${bal - total}\n\nTap <b>Confirm Order</b> to receive your keys instantly:`,
+        `💳 Remaining Balance After Pay: ₹${bal - total}\n\nTap <b>✅ Confirm Order</b> to receive your keys instantly:`,
       {
         reply_markup: {
           keyboard: [
             [
-              { text: "Confirm Order", style: "success", icon_custom_emoji_id: BTN_ICONS.confirm },
-              { text: "Cancel", style: "danger", icon_custom_emoji_id: BTN_ICONS.cancel }
+              { text: "✅ Confirm Order", style: "success" },
+              { text: "❌ Cancel", style: "danger" }
             ]
           ],
           resize_keyboard: true
@@ -1588,7 +1551,7 @@ bot.on("text", async (ctx) => {
     );
   }
 
-  if (state.action === "final_confirm_buy" && (txt === "Confirm Order" || txt === "✅ Confirm" || txt === "✅ Confirm Order")) {
+  if (state.action === "final_confirm_buy" && (txt === "✅ Confirm Order" || txt === "Confirm Order" || txt === "✅ Confirm")) {
     return completePurchase(ctx, state.key, state.qty);
   }
 
@@ -1603,7 +1566,7 @@ bot.on("text", async (ctx) => {
   if (state.action === "set_log_channel") {
     setProp("log_channel", txt);
     clearUserState(uid);
-    return ctx.replyWithHTML(`✅ Private Log Channel set: <code>${txt}</code>`);
+    return ctx.replyWithHTML(`✅ Private Backup Log Channel set: <code>${txt}</code>\n\nAb har sale, deposit aur stock backup yahan jayega.`);
   }
 
   if (state.action === "set_user_log_channel") {
@@ -1680,16 +1643,12 @@ bot.on("text", async (ctx) => {
         `Duration: ${state.dur} Days\nAdded: ${newKeys.length}\nTotal Stock: ${updated.length}`
     );
 
-    const logChannel = getProp("log_channel");
-    if (logChannel) {
-      bot.telegram.sendMessage(
-        logChannel,
-        `📦 <b>STOCK ADDED</b>\n\n📦 <b>Engine:</b> ${engineName}\n🎮 <b>Game:</b> ${state.game.toUpperCase()}\n` +
-          `⏳ <b>Duration:</b> ${state.dur} Days\n\n➕ <b>Added Keys:</b> ${newKeys.length}\n📦 <b>Total Stock:</b> ${updated.length}\n\n` +
-          `🔑 <b>Keys Added:</b>\n\n<code>${newKeys.join("\n")}</code>`,
-        { parse_mode: "HTML" }
-      ).catch(() => {});
-    }
+    const dateStr = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+    await notifyAdminAndLog(
+      `📦 <b>STOCK ADDED (BACKUP)</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>Engine:</b> ${engineName}\n🎮 <b>Game:</b> ${state.game.toUpperCase()}\n` +
+        `⏳ <b>Duration:</b> ${state.dur} Days\n\n➕ <b>Added Keys:</b> ${newKeys.length}\n📦 <b>Total Stock:</b> ${updated.length}\n\n` +
+        `🔑 <b>Keys Added:</b>\n\n<code>${newKeys.join("\n")}</code>\n\n🕒 ${dateStr}`
+    );
 
     const userLogChannel = getProp("user_log_channel");
     if (userLogChannel) {
@@ -1700,7 +1659,7 @@ bot.on("text", async (ctx) => {
         {
           parse_mode: "HTML",
           reply_markup: {
-            inline_keyboard: [[{ text: "Buy Now", url: `https://t.me/${ctx.botInfo.username}?start=start`, icon_custom_emoji_id: BTN_ICONS.purchase }]]
+            inline_keyboard: [[{ text: "🛒 Buy Now", url: `https://t.me/${ctx.botInfo.username}?start=start`, style: "success" }]]
           }
         }
       ).catch(() => {});
@@ -1738,8 +1697,9 @@ http.createServer((req, res) => {
 
 initDB()
   .then(() => bot.telegram.deleteWebhook({ drop_pending_updates: true }))
+  .then(() => new Promise((r) => setTimeout(r, 2000))) // Prevents 409 overlap on Render redeploy
   .then(() => bot.launch())
-  .then(() => console.log("🚀 Techno Aabid Store Bot started with 7 Engines + FamGateway + /testicon!"))
+  .then(() => console.log("🚀 Techno Aabid Store Bot started (3-Color UI + Alerts + Private Log)!"))
   .catch((err) => {
     console.error("Startup error:", err);
     process.exit(1);
