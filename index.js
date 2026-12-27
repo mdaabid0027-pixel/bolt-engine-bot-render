@@ -1560,4 +1560,264 @@ bot.hears(["🧾 Purchase History", "Purchase History"], (ctx) => {
   const hist = getProp(`${ctx.from.id}_history`, []);
   if (!Array.isArray(hist) || hist.length === 0) return ctx.replyWithHTML("🧾 Abhi koi purchase history nahi hai.");
   const text = hist.slice(0, 10).map((h, i) => `${i + 1}. <code>${h.item}</code> — ₹${h.price}\n🔑 <code>${h.key}</code>`).join("\n\n");
-  ctx.replyWithHTML(`🧾 <b>
+  ctx.replyWithHTML(`🧾 <b>Recent Purchases</b>\n\n${text}`);
+});
+
+// ---------- ADMIN INLINE ACTIONS ----------
+const simpleAction = (cb, action, msg) =>
+  bot.action(cb, async (ctx) => {
+    await ctx.answerCbQuery();
+    if (!isAdmin(ctx.from.id)) return;
+    setUserState(ctx.from.id, { action });
+    await ctx.replyWithHTML(msg);
+  });
+
+simpleAction(
+  "admin_set_welcome",
+  "set_welcome_msg",
+  `📝 <b>Send New Welcome Message (HTML supported):</b>\n\nPlaceholders: <code>{store}</code>, <code>{name}</code>, <code>{botid}</code>, <code>{role}</code>, <code>{balance}</code>, <code>{uid}</code>\nReset karne ke liye <code>/setwelcome reset</code> bhejein.`
+);
+simpleAction("admin_set_famapi", "set_fam_api", "🔑 Apni <b>FamGateway API Key (`FG_API_KEY`)</b> paste karke bhejein:");
+simpleAction("admin_set_log", "set_log_channel", "📢 Apna Private Backup Log Channel ID (<code>-100...</code>) bhejein:");
+simpleAction("admin_set_user_log", "set_user_log_channel", "📣 Apna Public User Log Channel ID (<code>-100...</code> ya <code>@channel</code>) bhejein:");
+simpleAction("admin_rem_reseller", "rem_reseller", "🚫 Hatane ke liye Reseller User ID bhejein:");
+simpleAction("admin_broadcast", "broadcast", "📢 Broadcast message likh kar bhejein:");
+
+bot.action("admin_view_resellers", async (ctx) => {
+  await ctx.answerCbQuery();
+  if (!isAdmin(ctx.from.id)) return;
+  const list = getProp("team_list", []);
+  await ctx.replyWithHTML(
+    Array.isArray(list) && list.length
+      ? `💼 <b>Resellers List:</b>\n\n${list.map((i) => `• <code>${i}</code>`).join("\n")}\n\n👉 Shortcut: <code>/addreseller ${list.join(" ")}</code>`
+      : "💼 No resellers added."
+  );
+});
+
+// ---------- UNIFIED TEXT HANDLER ----------
+bot.on("text", async (ctx) => {
+  const uid = String(ctx.from.id);
+  const state = getUserState(uid);
+  if (!state) return;
+  const txt = ctx.message.text.trim();
+
+  if (state.action === "awaiting_deposit_amount") {
+    const amount = parseFloat(txt);
+    if (isNaN(amount) || amount < 1) {
+      return ctx.replyWithHTML(
+        `❌ <b>Invalid Amount:</b> Sahi number likhein (minimum ₹1).`,
+        { reply_markup: { inline_keyboard: [[mkBtn("🔄 Try Again", "primary", BTN_ICONS.stock, { callback_data: "d_retry" })]] } }
+      );
+    }
+    return startFamGatewayOrder(ctx, amount);
+  }
+
+  if (state.action === "user_yes_no" && (txt === "✅ Yes" || txt === "Yes")) {
+    const bal = getBalance(uid);
+    const stockCount = getStockArr(state.key, isAdmin(ctx.from.id)).length;
+    if (bal < state.price) {
+      clearUserState(uid);
+      return ctx.replyWithHTML(`🔴 <b>Insufficient Balance!</b>\n💵 Price: <b>₹${state.price}</b>\n💰 Balance: <b>₹${bal}</b>`, getMainKeyboard());
+    }
+    if (stockCount <= 0) {
+      clearUserState(uid);
+      await notifyAdminAndLog(`🚨 <b>STOCK OUT ALERT</b>\n📦 Product: ${state.appName} (${state.game.toUpperCase()} - ${state.duration} Days)\n👤 User: <code>${uid}</code>`);
+      return ctx.replyWithHTML(`🔴 <b>Out of Stock!</b>\n📦 Product: ${state.appName} (${state.game.toUpperCase()} - ${state.duration} Days)`, getMainKeyboard());
+    }
+    setUserState(uid, { action: "final_confirm_buy", key: state.key, qty: 1 });
+    return ctx.replyWithHTML(
+      `🧾 <b>FINAL ORDER INVOICE</b>\n━━━━━━━━━━━━━━━━━━\n` +
+        `📦 Product: ${state.appName}\n🎮 Game: ${state.game.toUpperCase()}\n⏳ Duration: ${state.duration} Days\n` +
+        `🔢 Quantity: <b>1 Key</b>\n💰 <b>Total Payable: ₹${state.price}</b>\n💳 Remaining Balance After Pay: ₹${bal - state.price}\n\nTap <b>✅ Confirm Order</b>:`,
+      { reply_markup: { keyboard: [[mkBtn("✅ Confirm Order", "success", BTN_ICONS.confirm), mkBtn("❌ Cancel", "danger", BTN_ICONS.cancel)]], resize_keyboard: true } }
+    );
+  }
+
+  if (state.action === "reseller_select_qty") {
+    let qty = 0;
+    if (txt.includes("All Stock")) qty = state.stockCount;
+    else {
+      const m = txt.match(/^(\d+)/);
+      if (m) qty = Number(m[1]);
+    }
+    if (!qty || qty <= 0 || qty > state.stockCount) return ctx.reply("⚠️ Valid quantity button select karein.");
+    const total = qty * state.price;
+    const bal = getBalance(uid);
+    if (bal < total) {
+      clearUserState(uid);
+      return ctx.replyWithHTML(`🔴 <b>Insufficient Balance!</b>\n💵 Total: <b>₹${total}</b>\n💰 Your Balance: <b>₹${bal}</b>`, getMainKeyboard());
+    }
+    setUserState(uid, { action: "final_confirm_buy", key: state.key, qty });
+    return ctx.replyWithHTML(
+      `🧾 <b>FINAL RESELLER INVOICE</b>\n━━━━━━━━━━━━━━━━━━\n` +
+        `📦 Product: ${state.appName}\n🎮 Game: ${state.game.toUpperCase()}\n⏳ Duration: ${state.duration} Days\n` +
+        `🔢 Quantity: <b>${qty} Key${qty > 1 ? "s" : ""}</b>\n💵 Rate: ₹${state.price}/key\n💰 <b>Total Payable: ₹${total}</b>\n` +
+        `💳 Remaining Balance After Pay: ₹${bal - total}\n\nTap <b>✅ Confirm Order</b>:`,
+      { reply_markup: { keyboard: [[mkBtn("✅ Confirm Order", "success", BTN_ICONS.confirm), mkBtn("❌ Cancel", "danger", BTN_ICONS.cancel)]], resize_keyboard: true } }
+    );
+  }
+
+  if (state.action === "final_confirm_buy" && (txt === "✅ Confirm Order" || txt === "Confirm Order" || txt === "✅ Confirm")) {
+    return completePurchase(ctx, state.key, state.qty);
+  }
+
+  if (!isAdmin(ctx.from.id)) return;
+
+  if (state.action === "upload_engine_file") {
+    setProp(`engine_file_${state.eng}`, { type: "link", url: txt, file_name: "Download Link" });
+    clearUserState(uid);
+    return ctx.replyWithHTML(`✅ <b>Download Link Saved for ${APP_NAMES[state.eng]}!</b>`);
+  }
+
+  if (state.action === "set_welcome_msg") {
+    setProp("custom_welcome_msg", txt);
+    clearUserState(uid);
+    return ctx.replyWithHTML("✅ <b>Custom Welcome Message saved permanently!</b>\n\nTest karne ke liye <code>/start</code> bhejein.");
+  }
+
+  if (state.action === "set_fam_api") {
+    setProp("FG_API_KEY", txt);
+    clearUserState(uid);
+    return ctx.replyWithHTML("✅ <b>FamGateway API Key saved permanently!</b>");
+  }
+
+  if (state.action === "set_log_channel") {
+    setProp("log_channel", txt);
+    clearUserState(uid);
+    return ctx.replyWithHTML(`✅ Private Backup Log Channel set: <code>${txt}</code>`);
+  }
+
+  if (state.action === "set_user_log_channel") {
+    setProp("user_log_channel", txt);
+    clearUserState(uid);
+    return ctx.replyWithHTML(`✅ Public User Log Channel set: <code>${txt}</code>`);
+  }
+
+  if (state.action === "userPriceGridInput") {
+    let updatedCount = 0;
+    let summary = "";
+    for (const line of txt.split("\n")) {
+      if (!line.includes("=")) continue;
+      const parts = line.split("=");
+      const key = parts[0].trim().toLowerCase();
+      const valRaw = parts.slice(1).join("=").trim();
+      if (valRaw.toUpperCase() === "XX" || valRaw === "") continue;
+      const val = Number(valRaw);
+      if (isNaN(val) || val < 0) continue;
+      setProp(`${key}_price`, val);
+      updatedCount++;
+      summary += `• <code>${key}</code> ➜ ₹${val}\n`;
+    }
+    clearUserState(uid);
+    return ctx.replyWithHTML(updatedCount ? `✅ <b>User Prices Updated!</b>\n\n${summary.trim()}` : "⚠️ Koi price change nahi hua.");
+  }
+
+  if (state.action === "resellerGridInput") {
+    const ids = getProp("reseller_add_targets", []) || [];
+    if (!ids.length) {
+      clearUserState(uid);
+      return ctx.reply("❌ No reseller targets found.");
+    }
+    const parsedGrid = {};
+    for (const line of txt.split("\n")) {
+      if (!line.includes("=")) continue;
+      const parts = line.split("=");
+      const key = parts[0].trim().toLowerCase();
+      const valueRaw = parts.slice(1).join("=").trim();
+      if (valueRaw.toUpperCase() === "XX") continue;
+      const value = Number(valueRaw);
+      if (isNaN(value)) continue;
+      parsedGrid[key] = value;
+    }
+    let team = (getProp("team_list", []) || []).map(String);
+    for (const rUid of ids) {
+      const rId = String(rUid);
+      if (!team.includes(rId)) team.push(rId);
+      const oldGrid = getProp(`${rId}_grid`, {}) || {};
+      for (const k in parsedGrid) oldGrid[k] = parsedGrid[k];
+      setProp(`${rId}_grid`, oldGrid);
+    }
+    setProp("team_list", team);
+    setProp("reseller_add_targets", []);
+    clearUserState(uid);
+    return ctx.reply(`✅ Reseller pricing applied.\n👥 Updated: ${ids.length}\n💰 Prices Changed: ${Object.keys(parsedGrid).length}`);
+  }
+
+  if (state.action === "upload_stock_keys") {
+    const newKeys = txt.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!newKeys.length) return ctx.reply("❌ No keys received.");
+    const stockKey = `${state.targetKey}_stock`;
+    const existing = getStockArr(state.targetKey, true);
+    const updated = existing.concat(newKeys);
+    setProp(stockKey, updated);
+
+    const engineName = APP_NAMES[state.eng] || state.eng;
+    clearUserState(uid);
+
+    await ctx.replyWithHTML(
+      `✅ <b>Stock Added Successfully</b>\n\nEngine: ${engineName}\nGame: ${state.game.toUpperCase()}\n` +
+        `Duration: ${state.dur} Days\nAdded: ${newKeys.length}\nTotal Stock: ${updated.length}`
+    );
+
+    const dateStr = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+    await notifyAdminAndLog(
+      `📦 <b>STOCK ADDED (BACKUP)</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>Engine:</b> ${engineName}\n🎮 <b>Game:</b> ${state.game.toUpperCase()}\n` +
+        `⏳ <b>Duration:</b> ${state.dur} Days\n\n➕ <b>Added Keys:</b> ${newKeys.length}\n📦 <b>Total Stock:</b> ${updated.length}\n\n` +
+        `🔑 <b>Keys Added:</b>\n\n<code>${newKeys.join("\n")}</code>\n\n🕒 ${dateStr}`
+    );
+
+    const userLogChannel = getProp("user_log_channel");
+    if (userLogChannel) {
+      bot.telegram.sendMessage(
+        userLogChannel,
+        `🎉 <b>NEW STOCK AVAILABLE!</b> 🎉\n\n📦 <b>Engine:</b> ${engineName}\n🎮 <b>Game:</b> ${state.game.toUpperCase()}\n` +
+          `⏳ <b>Duration:</b> ${state.dur} Days\n➕ <b>New Keys Added:</b> ${newKeys.length}\n\n👇 <i>Click the button below to buy now!</i>`,
+        {
+          parse_mode: "HTML",
+          reply_markup: { inline_keyboard: [[mkBtn("🛒 Buy Now", "success", BTN_ICONS.purchase, { url: `https://t.me/${ctx.botInfo.username}?start=start` })]] }
+        }
+      ).catch(() => {});
+    }
+    return;
+  }
+
+  if (state.action === "rem_reseller") {
+    const list = (getProp("team_list", []) || []).map(String).filter((i) => i !== txt);
+    setProp("team_list", list);
+    clearUserState(uid);
+    return ctx.replyWithHTML(`🟢 Removed reseller <code>${txt}</code>.`);
+  }
+
+  if (state.action === "broadcast") {
+    const users = getProp("user_list", []);
+    let sent = 0;
+    for (const id of (Array.isArray(users) ? users : [])) {
+      try {
+        await bot.telegram.sendMessage(id, txt, { parse_mode: "HTML" });
+        sent++;
+      } catch (e) {}
+    }
+    clearUserState(uid);
+    return ctx.replyWithHTML(`📢 Broadcast sent to <b>${sent}</b> users.`);
+  }
+});
+
+// ---------- AUTO-START: HTTP + DB + TELEGRAM POLLING ----------
+const PORT = process.env.PORT || 3000;
+http.createServer((req, res) => {
+  res.writeHead(200, { "Content-Type": "text/plain" });
+  res.end(`${STORE_NAME} Bot (PostgreSQL) is running on Render!`);
+}).listen(PORT, () => console.log(`HTTP listening on port ${PORT}`));
+
+initDB()
+  .then(() => bot.telegram.deleteWebhook({ drop_pending_updates: true }))
+  .then(() => new Promise((r) => setTimeout(r, 2000)))
+  .then(() => bot.launch())
+  .then(() => console.log(`🚀 ${STORE_NAME} Bot started!`))
+  .catch((err) => {
+    console.error("Startup error:", err);
+    process.exit(1);
+  });
+
+process.once("SIGINT", () => bot.stop("SIGINT"));
+process.once("SIGTERM", () => bot.stop("SIGTERM"));
