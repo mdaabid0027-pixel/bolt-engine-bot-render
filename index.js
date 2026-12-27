@@ -257,13 +257,13 @@ function getMainKeyboard() {
   const rows = [];
 
   if (enabled.length === 1) {
-    // Single-Engine Bot Mode: Show direct Buy Day buttons on start screen
+    // Single-Engine Bot Mode: Show direct Buy Day buttons with 🛒 store emoji
     const eng = enabled[0];
     const durs = getEngineDurations(eng);
     const colors = ["primary", "success", "danger"];
     for (let i = 0; i < durs.length; i += 2) {
       const pair = durs.slice(i, i + 2).map((d, idx) =>
-        mkBtn(`⚡ ${d} Day${d > 1 ? "s" : ""}`, colors[(i + idx) % 3], BTN_ICONS.purchase)
+        mkBtn(`🛒 ${d} Day${d > 1 ? "s" : ""}`, colors[(i + idx) % 3], BTN_ICONS.purchase)
       );
       rows.push(pair);
     }
@@ -520,7 +520,7 @@ async function showSetFileMenu(ctx) {
   await ctx.replyWithHTML(
     `📂 <b>SET APK / ENGINE FILES</b>\n━━━━━━━━━━━━━━━━━━\n\n` +
       `✅ = File Set Hai | ➕ = File Upload Karein\n` +
-      `Select engine to upload `.apk` file or download link:`,
+      `Select engine to upload .apk file or download link:`,
     { reply_markup: { inline_keyboard: rows } }
   );
 }
@@ -555,7 +555,6 @@ bot.command(["delfile", "removefile"], async (ctx) => {
   await ctx.replyWithHTML(`🗑 <b>${APP_NAMES[eng]}</b> ki file remove kar di gayi hai.`);
 });
 
-// Listen for uploaded APK / document files from Admin
 bot.on("document", async (ctx) => {
   const uid = String(ctx.from.id);
   if (!isAdmin(ctx.from.id)) return;
@@ -1102,7 +1101,7 @@ async function showSelectDurationMenu(ctx) {
   for (let i = 0; i < durs.length; i += 2) {
     kb.push(
       durs.slice(i, i + 2).map((d) =>
-        mkBtn(`${d} Day${d > 1 ? "s" : ""}`, i % 4 === 0 ? "primary" : "success", BTN_ICONS.stock)
+        mkBtn(`🛒 ${d} Day${d > 1 ? "s" : ""}`, i % 4 === 0 ? "primary" : "success", BTN_ICONS.stock)
       )
     );
   }
@@ -1202,8 +1201,8 @@ async function showConfirmPurchase(ctx) {
   }
 }
 
-// Duration tap: Handles BOTH Direct Single-Engine Buy (Day -> Game -> Invoice) AND Multi-Engine (Engine -> Game -> Day -> Invoice)
-bot.hears(/^⚡?\s*(1|3|7|10|15|30|90)\s*Days?$/i, async (ctx) => {
+// Duration tap: Handles BOTH 🛒 and ⚡ icons or plain text
+bot.hears(/^(?:🛒|⚡)?\s*(1|3|7|10|15|30|90)\s*Days?$/i, async (ctx) => {
   const days = ctx.message.text.replace(/[^0-9]/g, "");
   if (!days) return ctx.reply("❌ Invalid duration selected.");
   const uid = String(ctx.from.id);
