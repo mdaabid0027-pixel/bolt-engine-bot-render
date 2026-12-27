@@ -1699,3 +1699,35 @@ initDB()
 
 process.once("SIGINT", () => bot.stop("SIGINT"));
 process.once("SIGTERM", () => bot.stop("SIGTERM"));
+bot.command("testicon", async (ctx) => {
+  const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: ctx.chat.id,
+      text: "Testing Direct API Custom Emoji Buttons:",
+      reply_markup: {
+        keyboard: [
+          [
+            {
+              text: "KOS ENGINE",
+              style: "primary",
+              icon_custom_emoji_id: "6210859383912406614"
+            },
+            {
+              text: "KURO ENGINE",
+              style: "primary",
+              icon_custom_emoji_id: "6242494407912727258"
+            }
+          ]
+        ],
+        resize_keyboard: true
+      }
+    })
+  });
+  const data = await res.json();
+  if (!data.ok) {
+    await ctx.reply("Telegram Error: " + JSON.stringify(data));
+  }
+});
+
