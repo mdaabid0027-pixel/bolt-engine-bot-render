@@ -571,7 +571,7 @@ bot.hears(["8BP", "Carrom"], async (ctx) => {
   await showSelectDurationMenu(ctx);
 });
 
-// ---------- confirmPurchase: 1) PRICE -> 2) BALANCE -> 3) STOCK -> 4) CONFIRM ----------
+// ---------- confirmPurchase: DIRECT INVOICE (Price check -> Show Invoice -> Check Bal/Stock on Yes/Qty) ----------
 async function showConfirmPurchase(ctx) {
   const uid = String(ctx.from.id);
   const app = getProp(`${uid}_selected_app`);
@@ -595,7 +595,7 @@ async function showConfirmPurchase(ctx) {
   const stockCount = stock.length;
   const bal = getBalance(uid);
 
-  // 1️⃣ PRICE CHECK
+  // 1️⃣ PRICE CHECK (Price set nahi -> Admin request)
   if (price <= 0) {
     clearUserState(uid);
     const fullName = `${ctx.from.first_name || ""} ${ctx.from.last_name || ""}`.trim();
@@ -629,39 +629,13 @@ async function showConfirmPurchase(ctx) {
     );
   }
 
-  // 2️⃣ BALANCE CHECK (Price + Balance dono dikhega)
-  if (bal < price) {
-    clearUserState(uid);
-    return ctx.replyWithHTML(
-      `🔴 <b>Insufficient Balance!</b>\n\n` +
-        `📦 Product: ${appName} (${game.toUpperCase()} - ${duration} Days)\n` +
-        `💵 <b>Price: ₹${price}</b>\n` +
-        `💰 <b>Your Balance: ₹${bal}</b>\n\n` +
-        `Please add balance first using <b>➕ Add Balance</b>.`,
-      getMainKeyboard()
-    );
-  }
-
-  // 3️⃣ STOCK CHECK
-  if (stockCount <= 0) {
-    clearUserState(uid);
-    return ctx.replyWithHTML(
-      `🔴 <b>Out of Stock!</b>\n\n` +
-        `📦 Product: ${appName}\n` +
-        `🎮 Game: ${game.toUpperCase()}\n` +
-        `⏳ Duration: ${duration} Days\n\n` +
-        `Please check back later.`,
-      getMainKeyboard()
-    );
-  }
-
-  // 4️⃣ RESELLER (Bulk Qty) vs NORMAL USER (Price + Yes/No)
+  // 2️⃣ DIRECT INVOICE / CONFIRM PURCHASE DIKHAO (Balance kam ho tab bhi)
   const sid = Date.now().toString();
   setProp(`${uid}_purchase_sid`, sid);
 
   if (reseller) {
     const keyboard = [];
-    const maxQty = Math.max(1, Math.min(stockCount, 10));
+    const maxQty = Math.max(1, Math.min(stockCount || 1, 10));
 
     for (let i = 1; i <= maxQty; i += 2) {
       const row = [{ text: `${i} Key${i > 1 ? "s" : ""}`, style: "primary" }];
@@ -679,12 +653,13 @@ async function showConfirmPurchase(ctx) {
     setUserState(uid, { action: "reseller_select_qty", key: baseKey, price, stockCount, appName, game, duration });
 
     return ctx.replyWithHTML(
-      `🛒 <b>Confirm Purchase</b>\n\n` +
+      `🧾 <b>Confirm Purchase (Invoice)</b>\n━━━━━━━━━━━━━━━━━━\n` +
         `📦 Product: ${appName}\n` +
         `🎮 Game: ${game.toUpperCase()}\n` +
         `⏳ Duration: ${duration} Days\n` +
         `💰 Price per key: <b>₹${price}</b>\n` +
         `📊 Stock Available: ${stockCount}\n` +
+        `💳 Your Balance: ₹${bal}\n` +
         `👤 Role: Reseller\n\n` +
         `Select quantity:`,
       { reply_markup: { keyboard, resize_keyboard: true } }
@@ -692,12 +667,13 @@ async function showConfirmPurchase(ctx) {
   } else {
     setUserState(uid, { action: "user_yes_no", key: baseKey, qty: 1, price, appName, game, duration });
     return ctx.replyWithHTML(
-      `🛒 <b>Confirm Purchase</b>\n\n` +
+      `🧾 <b>Confirm Purchase (Invoice)</b>\n━━━━━━━━━━━━━━━━━━\n` +
         `📦 Product: ${appName}\n` +
         `🎮 Game: ${game.toUpperCase()}\n` +
         `⏳ Duration: ${duration} Days\n` +
         `💰 Price: <b>₹${price}</b>\n` +
         `📊 Stock Available: ${stockCount}\n` +
+        `💳 Your Balance: ₹${bal}\n` +
         `👤 Role: User\n\n` +
         `Do you want to continue?`,
       {
@@ -1046,13 +1022,23 @@ bot.on("text", async (ctx) => {
   if (!state) return;
   const txt = ctx.message.text.trim();
 
-  // Normal User Yes -> Final Order Invoice
+  // Normal User Yes -> Check Balance & Stock -> Final Order Invoice
   if (state.action === "user_yes_no" && txt === "✅ Yes") {
     const bal = getBalance(uid);
+    const stockCount = getStockArr(state.key).length;
+
     if (bal < state.price) {
       clearUserState(uid);
       return ctx.replyWithHTML(
         `🔴 <b>Insufficient Balance!</b>\n💵 Price: <b>₹${state.price}</b>\n💰 Balance: <b>₹${bal}</b>`,
+        getMainKeyboard()
+      );
+    }
+
+    if (stockCount <= 0) {
+      clearUserState(uid);
+      return ctx.replyWithHTML(
+        `🔴 <b>Out of Stock!</b>\n📦 Product: ${state.appName} (${state.game.toUpperCase()} - ${state.duration} Days)`,
         getMainKeyboard()
       );
     }
@@ -1076,7 +1062,7 @@ bot.on("text", async (ctx) => {
     );
   }
 
-  // Reseller quantity select -> Final Reseller Invoice
+  // Reseller quantity select -> Check Balance & Stock -> Final Reseller Invoice
   if (state.action === "reseller_select_qty") {
     let qty = 0;
     if (txt.includes("All Stock")) {
