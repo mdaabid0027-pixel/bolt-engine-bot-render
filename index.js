@@ -94,7 +94,7 @@ const clearUserState = (uid) => {
   deleteKeyFromDB(`state_${uid}`);
 };
 
-// ---------- ALL 5 ENGINES CONFIG ----------
+// ---------- ALL 6 ENGINES CONFIG (WITH REXO ENGINE) ----------
 const ENGINE_KEYS = {
   snake: [
     "snake_8bp_3", "snake_8bp_10", "snake_8bp_30", "snake_8bp_90",
@@ -114,6 +114,10 @@ const ENGINE_KEYS = {
   ],
   shinigami: [
     "shinigami_carrom_1", "shinigami_carrom_3", "shinigami_carrom_7", "shinigami_carrom_15", "shinigami_carrom_30", "shinigami_carrom_90"
+  ],
+  rexo: [
+    "rexo_8bp_1", "rexo_8bp_3", "rexo_8bp_7", "rexo_8bp_15", "rexo_8bp_30", "rexo_8bp_90",
+    "rexo_carrom_1", "rexo_carrom_3", "rexo_carrom_7", "rexo_carrom_15", "rexo_carrom_30", "rexo_carrom_90"
   ]
 };
 
@@ -122,7 +126,8 @@ const TEST_CATALOG = {
   kos: { "8bp": [1, 7, 15, 30], carrom: [1, 7, 15, 30] },
   bolt: { "8bp": [1, 3, 7, 15, 30], carrom: [1, 3, 7, 15, 30, 90] },
   aimai: { "8bp": [1, 3, 7, 15, 30, 90], carrom: [1, 3, 7, 15, 30, 90] },
-  shinigami: { carrom: [1, 3, 7, 15, 30, 90] }
+  shinigami: { carrom: [1, 3, 7, 15, 30, 90] },
+  rexo: { "8bp": [1, 3, 7, 15, 30, 90], carrom: [1, 3, 7, 15, 30, 90] }
 };
 
 const ALL_PRICE_KEYS = [
@@ -130,7 +135,8 @@ const ALL_PRICE_KEYS = [
   ...ENGINE_KEYS.kos,
   ...ENGINE_KEYS.bolt,
   ...ENGINE_KEYS.aimai,
-  ...ENGINE_KEYS.shinigami
+  ...ENGINE_KEYS.shinigami,
+  ...ENGINE_KEYS.rexo
 ];
 
 const APP_NAMES = {
@@ -138,7 +144,8 @@ const APP_NAMES = {
   kos: "Kos Engine",
   bolt: "Bolt Engine",
   aimai: "AimAI",
-  shinigami: "Shinigami Engine"
+  shinigami: "Shinigami Engine",
+  rexo: "Rexo Engine"
 };
 
 const ENGINE_META = {
@@ -146,7 +153,8 @@ const ENGINE_META = {
   kos: { label: "🚀 Kos Engine", title: "🚀 KOS Engine", emoji: "🚀", style8bp: "success", styleCarrom: "primary", priceStyle: "success" },
   bolt: { label: "⚡ Bolt Engine", title: "⚡ Bolt Engine", emoji: "⚡", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" },
   aimai: { label: "🤖 AimAI", title: "🤖 AimAI", emoji: "🤖", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" },
-  shinigami: { label: "🥷 Shinigami", title: "⚡ Shinigami", emoji: "🥷", style8bp: "primary", styleCarrom: "success", priceStyle: "danger" }
+  shinigami: { label: "🥷 Shinigami", title: "⚡ Shinigami", emoji: "🥷", style8bp: "primary", styleCarrom: "success", priceStyle: "danger" },
+  rexo: { label: "🦖 Rexo Engine", title: "🦖 Rexo Engine", emoji: "🦖", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" }
 };
 
 function getPrice(uid, key) {
@@ -174,8 +182,9 @@ function getMainKeyboard() {
         ],
         [
           { text: "📦 Check Stock", style: "success" },
-          { text: "🧾 Purchase History", style: "success" }
-        ]
+          { text: "💰 Prices", style: "primary" }
+        ],
+        [{ text: "🧾 Purchase History", style: "success" }]
       ],
       resize_keyboard: true
     }
@@ -201,9 +210,23 @@ function buildPriceListText(uid, engine) {
     text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("aimai", "carrom", "1")}\n• 3 Days — ₹${p("aimai", "carrom", "3")}\n• 7 Days — ₹${p("aimai", "carrom", "7")}\n• 15 Days — ₹${p("aimai", "carrom", "15")}\n• 30 Days — ₹${p("aimai", "carrom", "30")}\n• 90 Days — ₹${p("aimai", "carrom", "90")}`;
   } else if (engine === "shinigami") {
     text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("shinigami", "carrom", "1")}\n• 3 Days — ₹${p("shinigami", "carrom", "3")}\n• 7 Days — ₹${p("shinigami", "carrom", "7")}\n• 15 Days — ₹${p("shinigami", "carrom", "15")}\n• 30 Days — ₹${p("shinigami", "carrom", "30")}\n• 90 Days — ₹${p("shinigami", "carrom", "90")}`;
+  } else if (engine === "rexo") {
+    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("rexo", "8bp", "1")}\n• 3 Days — ₹${p("rexo", "8bp", "3")}\n• 7 Days — ₹${p("rexo", "8bp", "7")}\n• 15 Days — ₹${p("rexo", "8bp", "15")}\n• 30 Days — ₹${p("rexo", "8bp", "30")}\n• 90 Days — ₹${p("rexo", "8bp", "90")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("rexo", "carrom", "1")}\n• 3 Days — ₹${p("rexo", "carrom", "3")}\n• 7 Days — ₹${p("rexo", "carrom", "7")}\n• 15 Days — ₹${p("rexo", "carrom", "15")}\n• 30 Days — ₹${p("rexo", "carrom", "30")}\n• 90 Days — ₹${p("rexo", "carrom", "90")}`;
   }
 
   return text;
+}
+
+function buildEngineStockText(eng) {
+  let msg = `📊 <b>${ENGINE_META[eng].title} STOCK</b>\n━━━━━━━━━━━━━━━━━━\n\n`;
+  for (const k of ENGINE_KEYS[eng]) {
+    const count = getStockArr(k).length;
+    const dot = count > 0 ? "🟢" : "🔴";
+    const label = k.replace(`${eng}_`, "").replace("_", " ").toUpperCase() + "D";
+    msg += `${dot} ${label} ➜ <code>${count}</code>\n`;
+  }
+  return msg.trim();
 }
 
 // ---------- /start, /startt, /starttt ----------
@@ -346,10 +369,10 @@ bot.command(["fake", "unfake"], async (ctx) => {
   if (parts.length === 0) {
     return ctx.replyWithHTML(
       "🧪 <b>Fake Stock Usage:</b>\n\n" +
-        "• <code>/fake bolt carrom 3 7 15 30</code>\n" +
+        "• <code>/fake rexo carrom 1 3 7 15 30 90</code>\n" +
         "• <code>/fake bolt carrom all</code>\n" +
         "• <code>/fake all</code>\n" +
-        "• <code>/unfake bolt carrom 3 7</code>\n" +
+        "• <code>/unfake rexo carrom 3 7</code>\n" +
         "• <code>/unfake all</code> (saare test keys delete)"
     );
   }
@@ -427,7 +450,7 @@ bot.command(["fakeprice", "testprice"], async (ctx) => {
   );
 });
 
-// ---------- PURCHASE FLOW (100% REPLY KEYBOARD) ----------
+// ---------- PURCHASE FLOW (ALL 6 ENGINES) ----------
 bot.hears(["🛒 Purchase Product", "Purchase Product"], async (ctx) => {
   clearUserState(ctx.from.id);
   await ctx.replyWithHTML(`🛒 <b>Select Engine to Purchase:</b>`, {
@@ -443,8 +466,9 @@ bot.hears(["🛒 Purchase Product", "Purchase Product"], async (ctx) => {
         ],
         [
           { text: "🥷 Shinigami", style: "danger" },
-          { text: "🔙 Back", style: "danger" }
-        ]
+          { text: "🦖 Rexo Engine", style: "primary" }
+        ],
+        [{ text: "🔙 Back", style: "danger" }]
       ],
       resize_keyboard: true
     }
@@ -486,16 +510,71 @@ bot.hears(["Kos Engine", "KOS Engine", "🚀 Kos Engine"], (ctx) => showSelectGa
 bot.hears(["Bolt Engine", "⚡ Bolt Engine"], (ctx) => showSelectGameMenu(ctx, "bolt"));
 bot.hears(["AimAI", "AimAi", "🤖 AimAI"], (ctx) => showSelectGameMenu(ctx, "aimai"));
 bot.hears(["Shinigami", "🥷 Shinigami"], (ctx) => showSelectGameMenu(ctx, "shinigami"));
+bot.hears(["Rexo Engine", "Rexo", "🦖 Rexo Engine"], (ctx) => showSelectGameMenu(ctx, "rexo"));
+
+// ---------- PRICES MENU (ALL ENGINES + SPECIFIC) ----------
+async function sendAllEnginesPriceList(ctx) {
+  const uid = String(ctx.from.id);
+  for (const eng of Object.keys(ENGINE_KEYS)) {
+    await ctx.replyWithHTML(buildPriceListText(uid, eng));
+  }
+}
+
+bot.hears(["💰 Prices", "Prices"], async (ctx) => {
+  await ctx.replyWithHTML(`💰 <b>Select Engine to View Price List:</b>`, {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "📋 All Engines Price List", callback_data: "price_all_engines", style: "success" }],
+        [
+          { text: "🐍 Snake", callback_data: "price_eng_snake", style: "primary" },
+          { text: "🚀 Kos", callback_data: "price_eng_kos", style: "primary" }
+        ],
+        [
+          { text: "⚡ Bolt", callback_data: "price_eng_bolt", style: "success" },
+          { text: "🤖 AimAI", callback_data: "price_eng_aimai", style: "success" }
+        ],
+        [
+          { text: "🥷 Shinigami", callback_data: "price_eng_shinigami", style: "danger" },
+          { text: "🦖 Rexo", callback_data: "price_eng_rexo", style: "primary" }
+        ]
+      ]
+    }
+  });
+});
+
+bot.action("price_all_engines", async (ctx) => {
+  await ctx.answerCbQuery();
+  await sendAllEnginesPriceList(ctx);
+});
+
+bot.action(/^price_eng_(.+)$/, async (ctx) => {
+  await ctx.answerCbQuery();
+  const eng = ctx.match[1];
+  if (!ENGINE_KEYS[eng]) return;
+  await ctx.replyWithHTML(buildPriceListText(String(ctx.from.id), eng));
+});
 
 bot.hears(["💰 Price List", "Price List"], (ctx) => {
   const uid = String(ctx.from.id);
   const eng = getProp(`${uid}_selected_app`);
   if (!eng || !ENGINE_KEYS[eng]) {
     return ctx.replyWithHTML(
-      "⚠️ Select an engine first or use:\n<code>/pricelist snake</code>\n<code>/pricelist kos</code>\n<code>/pricelist bolt</code>\n<code>/pricelist aimai</code>\n<code>/pricelist shinigami</code>"
+      "⚠️ Select an engine first or use:\n<code>/pricelist all</code>\n<code>/pricelist snake</code>\n<code>/pricelist kos</code>\n<code>/pricelist bolt</code>\n<code>/pricelist aimai</code>\n<code>/pricelist shinigami</code>\n<code>/pricelist rexo</code>"
     );
   }
   ctx.replyWithHTML(buildPriceListText(uid, eng));
+});
+
+bot.command(["pricelist", "priceList"], async (ctx) => {
+  const uid = String(ctx.from.id);
+  const args = ctx.message.text.trim().split(/\s+/);
+  if (args.length < 2) {
+    return ctx.reply("Example:\n/pricelist all\n/pricelist snake\n/pricelist kos\n/pricelist bolt\n/pricelist aimai\n/pricelist shinigami\n/pricelist rexo");
+  }
+  const engine = args[1].toLowerCase();
+  if (engine === "all") return sendAllEnginesPriceList(ctx);
+  if (!ENGINE_KEYS[engine]) return ctx.reply("❌ Invalid engine.");
+  await ctx.replyWithHTML(buildPriceListText(uid, engine));
 });
 
 // ---------- selectDurationMenu ----------
@@ -546,7 +625,7 @@ async function showSelectDurationMenu(ctx) {
     });
   }
 
-  if (engine === "aimai" || engine === "shinigami") {
+  if (engine === "aimai" || engine === "shinigami" || engine === "rexo") {
     return ctx.replyWithHTML(`⏳ Select ${APP_NAMES[engine]} Duration`, {
       reply_markup: {
         keyboard: [
@@ -571,7 +650,7 @@ bot.hears(["8BP", "Carrom"], async (ctx) => {
   await showSelectDurationMenu(ctx);
 });
 
-// ---------- confirmPurchase: DIRECT INVOICE (Price check -> Show Invoice -> Check Bal/Stock on Yes/Qty) ----------
+// ---------- confirmPurchase: DIRECT INVOICE ----------
 async function showConfirmPurchase(ctx) {
   const uid = String(ctx.from.id);
   const app = getProp(`${uid}_selected_app`);
@@ -595,7 +674,7 @@ async function showConfirmPurchase(ctx) {
   const stockCount = stock.length;
   const bal = getBalance(uid);
 
-  // 1️⃣ PRICE CHECK (Price set nahi -> Admin request)
+  // 1️⃣ PRICE CHECK
   if (price <= 0) {
     clearUserState(uid);
     const fullName = `${ctx.from.first_name || ""} ${ctx.from.last_name || ""}`.trim();
@@ -629,7 +708,7 @@ async function showConfirmPurchase(ctx) {
     );
   }
 
-  // 2️⃣ DIRECT INVOICE / CONFIRM PURCHASE DIKHAO (Balance kam ho tab bhi)
+  // 2️⃣ DIRECT INVOICE / CONFIRM PURCHASE
   const sid = Date.now().toString();
   setProp(`${uid}_purchase_sid`, sid);
 
@@ -812,6 +891,7 @@ async function sendAdminPanel(ctx) {
       `• Add Reseller: <code>/addreseller USERID</code>\n` +
       `• Set Price: <code>/managePrices</code>\n` +
       `• View Stock: <code>/viewStock</code>\n` +
+      `• Price List: <code>/pricelist all</code>\n` +
       `• Fake Stock: <code>/fake all</code> | <code>/unfake all</code>\n` +
       `• Test Price: <code>/fakeprice all</code>`,
     {
@@ -827,17 +907,20 @@ async function sendAdminPanel(ctx) {
           ],
           [
             { text: "📦 Upload Shinigami Stock", callback_data: "stock_engine_shinigami", style: "success" },
-            { text: "📊 View Stock", callback_data: "view_all_stock", style: "primary" }
+            { text: "📦 Upload Rexo Stock", callback_data: "stock_engine_rexo", style: "primary" }
           ],
           [
-            { text: "💲 Set User Price", callback_data: "manage_prices_menu", style: "primary" },
-            { text: "💼 View Resellers", callback_data: "admin_view_resellers", style: "success" }
+            { text: "📊 View Stock Menu", callback_data: "open_stock_menu", style: "primary" },
+            { text: "💲 Set User Price", callback_data: "manage_prices_menu", style: "success" }
           ],
           [
-            { text: "🚫 Remove Reseller", callback_data: "admin_rem_reseller", style: "danger" },
-            { text: "📄 Change QR", callback_data: "admin_change_qr", style: "primary" }
+            { text: "💼 View Resellers", callback_data: "admin_view_resellers", style: "success" },
+            { text: "🚫 Remove Reseller", callback_data: "admin_rem_reseller", style: "danger" }
           ],
-          [{ text: "📢 Broadcast", callback_data: "admin_broadcast", style: "success" }]
+          [
+            { text: "📄 Change QR", callback_data: "admin_change_qr", style: "primary" },
+            { text: "📢 Broadcast", callback_data: "admin_broadcast", style: "success" }
+          ]
         ]
       }
     }
@@ -868,14 +951,17 @@ async function showManagePricesEngine(ctx, engine) {
           { text: "⚡ Bolt Engine", callback_data: "mp_bolt", style: "success" },
           { text: "🤖 AimAI", callback_data: "mp_aimai", style: "primary" }
         ],
-        [{ text: "🥷 Shinigami", callback_data: "mp_shinigami", style: "danger" }]
+        [
+          { text: "🥷 Shinigami", callback_data: "mp_shinigami", style: "danger" },
+          { text: "🦖 Rexo Engine", callback_data: "mp_rexo", style: "primary" }
+        ]
       ]
     }
   });
 }
 
 bot.command(
-  ["managePrices", "manageprices", "priceSnakeEngine", "priceKosEngine", "priceBoltEngine", "priceAimAI", "priceShinigami"],
+  ["managePrices", "manageprices", "priceSnakeEngine", "priceKosEngine", "priceBoltEngine", "priceAimAI", "priceShinigami", "priceRexoEngine"],
   async (ctx) => {
     const txt = ctx.message.text.toLowerCase();
     const arg = txt.split(/\s+/)[1];
@@ -886,6 +972,7 @@ bot.command(
       else if (txt.includes("bolt")) eng = "bolt";
       else if (txt.includes("aimai")) eng = "aimai";
       else if (txt.includes("shinigami")) eng = "shinigami";
+      else if (txt.includes("rexo")) eng = "rexo";
     }
     await showManagePricesEngine(ctx, eng);
   }
@@ -900,19 +987,29 @@ bot.action(/^mp_(.+)$/, async (ctx) => {
   await showManagePricesEngine(ctx, ctx.match[1]);
 });
 
-// ---------- /pricelist ----------
-bot.command(["pricelist", "priceList"], async (ctx) => {
-  const uid = String(ctx.from.id);
-  const args = ctx.message.text.trim().split(/\s+/);
-  if (args.length < 2) {
-    return ctx.reply("Example:\n/pricelist snake\n/pricelist kos\n/pricelist bolt\n/pricelist aimai\n/pricelist shinigami");
-  }
-  const engine = args[1].toLowerCase();
-  if (!ENGINE_KEYS[engine]) return ctx.reply("❌ Invalid engine.");
-  await ctx.replyWithHTML(buildPriceListText(uid, engine));
-});
+// ---------- CHECK STOCK MENU (BUTTON PER ENGINE + ALL) ----------
+async function showStockSelectionMenu(ctx) {
+  await ctx.replyWithHTML(`📦 <b>Select Engine to Check Stock:</b>`, {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "📊 All Engines Stock", callback_data: "view_all_stock", style: "success" }],
+        [
+          { text: "🐍 Snake", callback_data: "check_stk_snake", style: "primary" },
+          { text: "🚀 Kos", callback_data: "check_stk_kos", style: "primary" }
+        ],
+        [
+          { text: "⚡ Bolt", callback_data: "check_stk_bolt", style: "success" },
+          { text: "🤖 AimAI", callback_data: "check_stk_aimai", style: "success" }
+        ],
+        [
+          { text: "🥷 Shinigami", callback_data: "check_stk_shinigami", style: "danger" },
+          { text: "🦖 Rexo", callback_data: "check_stk_rexo", style: "primary" }
+        ]
+      ]
+    }
+  });
+}
 
-// ---------- CHECK STOCK & UPLOAD STOCK ----------
 async function showAllStock(ctx) {
   let msg = `📊 <b>ALL ENGINE STOCK</b>\n━━━━━━━━━━━━━━━━━━\n\n`;
   for (const [eng, keys] of Object.entries(ENGINE_KEYS)) {
@@ -928,11 +1025,21 @@ async function showAllStock(ctx) {
   await ctx.replyWithHTML(msg.trim());
 }
 
-bot.hears(["📦 Check Stock", "Check Stock"], showAllStock);
-bot.command(["viewStock", "viewstock", "stock"], showAllStock);
+bot.hears(["📦 Check Stock", "Check Stock"], showStockSelectionMenu);
+bot.command(["viewStock", "viewstock", "stock"], showStockSelectionMenu);
+bot.action("open_stock_menu", async (ctx) => {
+  await ctx.answerCbQuery();
+  await showStockSelectionMenu(ctx);
+});
 bot.action("view_all_stock", async (ctx) => {
   await ctx.answerCbQuery();
   await showAllStock(ctx);
+});
+bot.action(/^check_stk_(.+)$/, async (ctx) => {
+  await ctx.answerCbQuery();
+  const eng = ctx.match[1];
+  if (!ENGINE_KEYS[eng]) return;
+  await ctx.replyWithHTML(buildEngineStockText(eng));
 });
 
 bot.action(/^stock_engine_(.+)$/, async (ctx) => {
