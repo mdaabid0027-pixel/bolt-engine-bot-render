@@ -16,6 +16,7 @@ if (!DATABASE_URL) {
 
 const bot = new Telegraf(BOT_TOKEN);
 
+// ---------- 3-TIER ADMIN / OWNER ENVIRONMENT CONFIG ----------
 const DEFAULT_ADMINS = (process.env.ADMIN_IDS || "5006281199")
   .split(",")
   .map((id) => Number(id.trim()))
@@ -23,6 +24,38 @@ const DEFAULT_ADMINS = (process.env.ADMIN_IDS || "5006281199")
 
 const MAIN_ADMIN_ID = DEFAULT_ADMINS[0];
 const OWNER_ID = Number(process.env.OWNER_ID || MAIN_ADMIN_ID);
+const START_NOTIFY_ADMIN_ID = process.env.START_NOTIFY_ADMIN_ID
+  ? Number(String(process.env.START_NOTIFY_ADMIN_ID).trim())
+  : null;
+
+const STORE_NAME = process.env.STORE_NAME || "Our Store";
+const USE_CUSTOM_EMOJI = String(process.env.USE_CUSTOM_EMOJI || "true").toLowerCase() !== "false";
+
+// ---------- CUSTOM ANIMATED EMOJI ICONS ----------
+const BTN_ICONS = {
+  confirm: "6285122679880031725",
+  cancel: "6179292465208499720",
+  back: "6149891554346542138",
+  purchase: "6167852046721491649",
+  balance: "6152355495479878370",
+  add_bal: "6152355495479878370",
+  stock: "6082548223786883514",
+  prices: "6267068789146260253",
+  history: "6082548223786883514"
+};
+
+const GAME_ICONS = {
+  "8bp": "6149707429098562098",
+  carrom: "6095853203541205351"
+};
+
+function mkBtn(text, style, iconId, extra = {}) {
+  const btn = { text, style, ...extra };
+  if (USE_CUSTOM_EMOJI && iconId) {
+    btn.icon_custom_emoji_id = String(iconId);
+  }
+  return btn;
+}
 
 // ---------- POSTGRESQL DATABASE (PERMANENT STORAGE) ----------
 const pool = new Pool({
@@ -69,6 +102,11 @@ const setProp = (key, value) => {
   saveKeyToDB(key, value);
 };
 
+const delProp = (key) => {
+  delete db[key];
+  deleteKeyFromDB(key);
+};
+
 const getAdminList = () => {
   const list = getProp("admin_list", DEFAULT_ADMINS);
   return Array.isArray(list) ? list.map(Number) : DEFAULT_ADMINS;
@@ -92,12 +130,8 @@ const setBalance = (uid, amt) => setProp(`${uid}_balance`, Math.max(0, Number(am
 
 const setUserState = (uid, obj) => setProp(`state_${uid}`, obj);
 const getUserState = (uid) => getProp(`state_${uid}`, null);
-const clearUserState = (uid) => {
-  delete db[`state_${uid}`];
-  deleteKeyFromDB(`state_${uid}`);
-};
+const clearUserState = (uid) => delProp(`state_${uid}`);
 
-// Helper: Send to BOTH Admin & Private Log Channel (Backup)
 async function notifyAdminAndLog(htmlText) {
   const logChannel = getProp("log_channel");
   if (logChannel) {
@@ -105,8 +139,17 @@ async function notifyAdminAndLog(htmlText) {
       console.error("Private log channel send error:", err.message);
     });
   }
-  if (MAIN_ADMIN_ID) {
-    await bot.telegram.sendMessage(MAIN_ADMIN_ID, htmlText, { parse_mode: "HTML" }).catch(() => {});
+  const admins = [...new Set([...DEFAULT_ADMINS, ...getAdminList()])];
+  for (const adminId of admins) {
+    await bot.telegram.sendMessage(adminId, htmlText, { parse_mode: "HTML" }).catch(() => {});
+  }
+}
+
+async function notifyStartAdmin(htmlText) {
+  if (START_NOTIFY_ADMIN_ID) {
+    await bot.telegram.sendMessage(START_NOTIFY_ADMIN_ID, htmlText, { parse_mode: "HTML" }).catch((err) => {
+      console.error("START_NOTIFY_ADMIN_ID send error:", err.message);
+    });
   }
 }
 
@@ -163,13 +206,13 @@ const APP_NAMES = {
 };
 
 const ENGINE_META = {
-  snake: { label: "🐍 SNAKE ENGINE", short: "🐍 Snake", title: "🐍 Snake Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" },
-  kos: { label: "🚀 KOS ENGINE", short: "🚀 Kos", title: "🚀 KOS Engine", style8bp: "success", styleCarrom: "primary", priceStyle: "success" },
-  bolt: { label: "⚡ BOLT ENGINE", short: "⚡ Bolt", title: "⚡ Bolt Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "danger" },
-  aimai: { label: "🤖 AIM AI", short: "🤖 AimAI", title: "🤖 AimAI", style8bp: "primary", styleCarrom: "success", priceStyle: "danger" },
-  shinigami: { label: "🥷 SHINIGAMI ENGINE", short: "🥷 Shinigami", title: "🥷 Shinigami", style8bp: "primary", styleCarrom: "primary", priceStyle: "primary" },
-  rexo: { label: "🦖 REXO ENGINE", short: "🦖 Rexo", title: "🦖 Rexo Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "success" },
-  kuro: { label: "🖤 KURO ENGINE", short: "🖤 Kuro", title: "🖤 Kuro Engine", style8bp: "primary", styleCarrom: "primary", priceStyle: "danger" }
+  snake: { label: "🐍 SNAKE ENGINE", icon_id: "6095849174861880983", short: "🐍 Snake", title: "🐍 Snake Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "primary" },
+  kos: { label: "🚀 KOS ENGINE", icon_id: "6210859383912406614", short: "🚀 Kos", title: "🚀 KOS Engine", style8bp: "success", styleCarrom: "primary", priceStyle: "success" },
+  bolt: { label: "⚡ BOLT ENGINE", icon_id: "6212948138177602118", short: "⚡ Bolt", title: "⚡ Bolt Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "danger" },
+  aimai: { label: "🤖 AIM AI", icon_id: "6118505513895338507", short: "🤖 AimAI", title: "🤖 AimAI", style8bp: "primary", styleCarrom: "success", priceStyle: "danger" },
+  shinigami: { label: "🥷 SHINIGAMI ENGINE", icon_id: "6116365211432656646", short: "🥷 Shinigami", title: "🥷 Shinigami", style8bp: "primary", styleCarrom: "primary", priceStyle: "primary" },
+  rexo: { label: "🦖 REXO ENGINE", icon_id: "6105145051753489286", short: "🦖 Rexo", title: "🦖 Rexo Engine", style8bp: "primary", styleCarrom: "success", priceStyle: "success" },
+  kuro: { label: "🖤 KURO ENGINE", icon_id: "6242494407912727258", short: "🖤 Kuro", title: "🖤 Kuro Engine", style8bp: "primary", styleCarrom: "primary", priceStyle: "danger" }
 };
 
 function getEnabledEngines() {
@@ -178,6 +221,12 @@ function getEnabledEngines() {
     return saved.filter((e) => ALL_ENGINES.includes(e));
   }
   return [...ALL_ENGINES];
+}
+
+function getEngineDurations(eng) {
+  if (eng === "snake") return [3, 10, 30, 90];
+  if (eng === "kos") return [1, 7, 15, 30];
+  return [1, 3, 7, 15, 30, 90];
 }
 
 function getAllActivePriceKeys() {
@@ -202,25 +251,41 @@ function getStockArr(key, includeTest = true) {
   return includeTest ? arr : arr.filter((k) => !String(k).startsWith("TEST-"));
 }
 
-// ---------- COLORED MAIN KEYBOARD (ALL 3 COLORS: primary=blue, success=green, danger=red) ----------
+// ---------- SMART MAIN KEYBOARD (AUTO SINGLE-ENGINE vs MULTI-ENGINE) ----------
 function getMainKeyboard() {
-  return {
-    reply_markup: {
-      keyboard: [
-        [{ text: "🛒 Purchase Product", style: "primary" }],
-        [
-          { text: "💳 Check Balance", style: "danger" },
-          { text: "➕ Add Balance", style: "success" }
-        ],
-        [
-          { text: "📦 Check Stock", style: "success" },
-          { text: "💰 Prices", style: "primary" }
-        ],
-        [{ text: "🧾 Purchase History", style: "danger" }]
-      ],
-      resize_keyboard: true
+  const enabled = getEnabledEngines();
+  const rows = [];
+
+  if (enabled.length === 1) {
+    // Single-Engine Bot Mode: Show direct Buy Day buttons on start screen
+    const eng = enabled[0];
+    const durs = getEngineDurations(eng);
+    const colors = ["primary", "success", "danger"];
+    for (let i = 0; i < durs.length; i += 2) {
+      const pair = durs.slice(i, i + 2).map((d, idx) =>
+        mkBtn(`⚡ ${d} Day${d > 1 ? "s" : ""}`, colors[(i + idx) % 3], BTN_ICONS.purchase)
+      );
+      rows.push(pair);
     }
-  };
+  } else {
+    // Multi-Engine Bot Mode: Standard Purchase Product button
+    rows.push([mkBtn("🛒 Purchase Product", "primary", BTN_ICONS.purchase)]);
+  }
+
+  rows.push([
+    mkBtn("💳 Check Balance", "danger", BTN_ICONS.balance),
+    mkBtn("➕ Add Balance", "success", BTN_ICONS.add_bal)
+  ]);
+  rows.push([
+    mkBtn("📦 Check Stock", "success", BTN_ICONS.stock),
+    mkBtn("💰 Prices", "primary", BTN_ICONS.prices)
+  ]);
+  rows.push([
+    mkBtn("📂 Get Files", "primary", null),
+    mkBtn("🧾 Purchase History", "danger", BTN_ICONS.history)
+  ]);
+
+  return { reply_markup: { keyboard: rows, resize_keyboard: true } };
 }
 
 // ---------- PRICE LIST & STOCK TEXT HELPERS ----------
@@ -258,8 +323,8 @@ function buildEngineStockText(eng, forAdmin = false) {
   return msg.trim();
 }
 
-// ---------- /start, /startt, /starttt ----------
-async function runStarttt(ctx) {
+// ---------- /start, /startt, /starttt (WHITE-LABEL WELCOME MESSAGE) ----------
+async function runStarttt(ctx, isStartCommand = false) {
   const uid = String(ctx.from.id);
   const firstName = ctx.from.first_name || "NoName";
   const lastName = ctx.from.last_name ? " " + ctx.from.last_name : "";
@@ -269,8 +334,10 @@ async function runStarttt(ctx) {
   setProp(`${uid}_username`, username);
   setProp(`${uid}_name`, fullName);
 
+  let isNewUser = false;
   let botId = getProp(`${uid}_botid`);
   if (!botId) {
+    isNewUser = true;
     let nextBotId = parseInt(getProp("next_botid", 0)) + 1;
     botId = nextBotId;
     setProp("next_botid", nextBotId);
@@ -292,6 +359,33 @@ async function runStarttt(ctx) {
   const reseller = isReseller(uid);
   const role = reseller ? "Reseller" : "User";
 
+  if (isStartCommand && START_NOTIFY_ADMIN_ID) {
+    const dateStr = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+    notifyStartAdmin(
+      `🚀 <b>${isNewUser ? "NEW USER STARTED BOT" : "USER STARTED BOT"}</b>\n━━━━━━━━━━━━━━━━━━\n` +
+        `👤 <b>Name:</b> ${fullName}\n` +
+        `🔗 <b>Username:</b> @${username}\n` +
+        `🆔 <b>User ID:</b> <code>${uid}</code>\n` +
+        `🪪 <b>Bot ID:</b> #${botId}\n` +
+        `👑 <b>Role:</b> ${role}\n` +
+        `🕒 ${dateStr}`
+    );
+  }
+
+  const defaultWelcome =
+    `╔══════════════════════╗\n` +
+    `✨ <b>WELCOME TO {store}</b> ✨\n` +
+    `╚══════════════════════╝\n\n` +
+    `👤 <b>Name:</b> {name}\n` +
+    `🆔 <b>Bot ID:</b> #{botid}\n` +
+    `👑 <b>Role:</b> {role}\n` +
+    `💰 <b>Balance:</b> ₹{balance}\n` +
+    `📂 <b>User ID:</b> <code>{uid}</code>\n\n` +
+    `<i>🚀 Choose an option from the menu below to continue.</i>`;
+
+  const savedWelcome = getProp("custom_welcome_msg", null);
+  const template = savedWelcome && savedWelcome.trim() ? savedWelcome : defaultWelcome;
+
   const msg = reseller
     ? `╔══════════════════════╗\n` +
       `✨ <b>WELCOME TO RESELLER PANEL</b> ✨\n` +
@@ -302,15 +396,13 @@ async function runStarttt(ctx) {
       `💰 Balance: ₹${balance}\n` +
       `📂 Userid: ${uid}\n\n` +
       `Use the menu below to manage purchases, stock and balance.`
-    : `╔══════════════════════╗\n` +
-      `✨ <b>WELCOME TO Techno Aabid Store</b> ✨\n` +
-      `╚══════════════════════╝\n\n` +
-      `👤 <b>Name:</b> ${fullName}\n` +
-      `🆔 <b>Bot ID:</b> #${botId}\n` +
-      `👑 <b>Role:</b> ${role}\n` +
-      `💰 <b>Balance:</b> ₹${balance}\n` +
-      `📂 <b>User ID:</b> <code>${uid}</code>\n\n` +
-      `<i>🚀 Choose an option from the menu below to continue.</i>`;
+    : template
+        .replace(/\{store\}/g, STORE_NAME)
+        .replace(/\{name\}/g, fullName)
+        .replace(/\{botid\}/g, String(botId))
+        .replace(/\{role\}/g, role)
+        .replace(/\{balance\}/g, String(balance))
+        .replace(/\{uid\}/g, uid);
 
   clearUserState(uid);
   await ctx.replyWithHTML(msg, getMainKeyboard());
@@ -320,13 +412,17 @@ async function runStartt(ctx) {
   const uid = String(ctx.from.id);
   const balance = getBalance(uid);
   const role = isReseller(uid) ? "Reseller" : "User";
+  const enabled = getEnabledEngines();
+  const hint = enabled.length === 1
+    ? `👇 Tap a duration below to buy <b>${APP_NAMES[enabled[0]]}</b>:`
+    : `👇 Choose an option below:`;
 
   const msg =
     `📂 Account Info:\n` +
     `🆔 User ID: ${uid}\n` +
     `👑 Role: ${role}\n` +
     `💰 Balance: ₹${balance}\n\n` +
-    `👇 Choose an option below:`;
+    hint;
 
   clearUserState(uid);
   await ctx.replyWithHTML(msg, getMainKeyboard());
@@ -335,15 +431,13 @@ async function runStartt(ctx) {
 bot.command("start", async (ctx) => {
   const videoLink = getProp("tutorial_video_link");
   if (videoLink) {
-    await ctx.reply(`🎥 How to use this bot:\n${videoLink}`, {
-      disable_web_page_preview: false
-    });
+    await ctx.reply(`🎥 How to use this bot:\n${videoLink}`, { disable_web_page_preview: false });
   }
-  await runStarttt(ctx);
+  await runStarttt(ctx, true);
 });
 
 bot.command("startt", runStartt);
-bot.command("starttt", runStarttt);
+bot.command("starttt", (ctx) => runStarttt(ctx, false));
 bot.hears(["Back", "🔙 Back", "⬅️ Back", "No", "❌ No", "Cancel", "❌ Cancel", "Cancel Order", "❌ Cancel Order"], async (ctx) => {
   const uid = String(ctx.from.id);
   const pending = getProp(`${uid}_fg_pending`, null);
@@ -353,6 +447,133 @@ bot.hears(["Back", "🔙 Back", "⬅️ Back", "No", "❌ No", "Cancel", "❌ Ca
   return runStartt(ctx);
 });
 
+// ---------- GET FILES / APK LIBRARY (/getfiles & 📂 Get Files) ----------
+async function showGetFilesMenu(ctx) {
+  const enabled = getEnabledEngines();
+  const rows = [];
+  for (let i = 0; i < enabled.length; i += 2) {
+    rows.push(
+      enabled.slice(i, i + 2).map((eng) =>
+        mkBtn(ENGINE_META[eng].short, ENGINE_META[eng].priceStyle, ENGINE_META[eng].icon_id, {
+          callback_data: `getfile_${eng}`
+        })
+      )
+    );
+  }
+  rows.push([mkBtn("🔙 Back", "danger", BTN_ICONS.back, { callback_data: "close_msg" })]);
+
+  await ctx.replyWithHTML(
+    `📂 <b>DOWNLOAD APK / FILES</b>\n━━━━━━━━━━━━━━━━━━\n\n` +
+      `👇 Kiska APK / file chahiye? Niche se select karein:`,
+    { reply_markup: { inline_keyboard: rows } }
+  );
+}
+
+bot.hears(["📂 Get Files", "Get Files", "📥 Get Files"], showGetFilesMenu);
+bot.command(["getfiles", "getfile", "files", "apk"], showGetFilesMenu);
+
+bot.action(/^getfile_(.+)$/, async (ctx) => {
+  const eng = ctx.match[1];
+  const fileData = getProp(`engine_file_${eng}`, null);
+  if (!fileData) {
+    return ctx.answerCbQuery(`⚠️ ${APP_NAMES[eng] || eng} APK Not Available!`, { show_alert: true });
+  }
+  await ctx.answerCbQuery("Sending file...");
+  if (fileData.type === "document" && fileData.file_id) {
+    await ctx.replyWithDocument(fileData.file_id, {
+      caption: `📂 <b>${APP_NAMES[eng] || eng} Official File</b>\n📄 ${fileData.file_name || "APK File"}`,
+      parse_mode: "HTML"
+    }).catch(() => ctx.reply("⚠️ File send karne mein error aaya."));
+  } else if (fileData.type === "link" && fileData.url) {
+    await ctx.replyWithHTML(
+      `📂 <b>${APP_NAMES[eng] || eng} Download Link:</b>\n\n${fileData.url}`,
+      { disable_web_page_preview: false }
+    );
+  } else {
+    await ctx.reply(`⚠️ ${APP_NAMES[eng] || eng} file abhi available nahi hai.`);
+  }
+});
+
+bot.action("close_msg", async (ctx) => {
+  await ctx.answerCbQuery();
+  await ctx.deleteMessage().catch(() => {});
+});
+
+// ---------- ADMIN: SET / DELETE ENGINE FILES (/setfile & /delfile) ----------
+async function showSetFileMenu(ctx) {
+  if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+  const rows = [];
+  for (let i = 0; i < ALL_ENGINES.length; i += 2) {
+    rows.push(
+      ALL_ENGINES.slice(i, i + 2).map((eng) => {
+        const hasFile = Boolean(getProp(`engine_file_${eng}`, null));
+        return mkBtn(
+          `${hasFile ? "✅" : "➕"} ${ENGINE_META[eng].short}`,
+          hasFile ? "success" : "primary",
+          ENGINE_META[eng].icon_id,
+          { callback_data: `setfile_${eng}` }
+        );
+      })
+    );
+  }
+  rows.push([mkBtn("❌ Close", "danger", BTN_ICONS.cancel, { callback_data: "close_msg" })]);
+  await ctx.replyWithHTML(
+    `📂 <b>SET APK / ENGINE FILES</b>\n━━━━━━━━━━━━━━━━━━\n\n` +
+      `✅ = File Set Hai | ➕ = File Upload Karein\n` +
+      `Select engine to upload `.apk` file or download link:`,
+    { reply_markup: { inline_keyboard: rows } }
+  );
+}
+
+bot.command(["setfile", "setfiles", "setapk"], showSetFileMenu);
+bot.action("admin_set_file_menu", async (ctx) => {
+  await ctx.answerCbQuery();
+  await showSetFileMenu(ctx);
+});
+
+bot.action(/^setfile_(.+)$/, async (ctx) => {
+  await ctx.answerCbQuery();
+  if (!isAdmin(ctx.from.id)) return;
+  const eng = ctx.match[1];
+  const existing = getProp(`engine_file_${eng}`, null);
+  setUserState(ctx.from.id, { action: "upload_engine_file", eng });
+  await ctx.replyWithHTML(
+    `📤 <b>Upload File for ${APP_NAMES[eng] || eng}</b>\n\n` +
+      `Status: ${existing ? "✅ Already Set (" + (existing.file_name || "Link") + ")" : "❌ Not Set"}\n\n` +
+      `Ab <b>.apk document file</b> send karein ya direct <b>download link</b> bhejein.\n` +
+      `Remove karne ke liye <code>/delfile ${eng}</code> bhejein.`
+  );
+});
+
+bot.command(["delfile", "removefile"], async (ctx) => {
+  if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+  const eng = (ctx.message.text.trim().split(/\s+/)[1] || "").toLowerCase();
+  if (!ALL_ENGINES.includes(eng)) {
+    return ctx.replyWithHTML(`Usage: <code>/delfile ENGINE</code>\nEngines: ${ALL_ENGINES.join(", ")}`);
+  }
+  delProp(`engine_file_${eng}`);
+  await ctx.replyWithHTML(`🗑 <b>${APP_NAMES[eng]}</b> ki file remove kar di gayi hai.`);
+});
+
+// Listen for uploaded APK / document files from Admin
+bot.on("document", async (ctx) => {
+  const uid = String(ctx.from.id);
+  if (!isAdmin(ctx.from.id)) return;
+  const state = getUserState(uid);
+  if (!state || state.action !== "upload_engine_file") return;
+
+  const doc = ctx.message.document;
+  setProp(`engine_file_${state.eng}`, {
+    type: "document",
+    file_id: doc.file_id,
+    file_name: doc.file_name || `${state.eng}.apk`
+  });
+  clearUserState(uid);
+  await ctx.replyWithHTML(
+    `✅ <b>File Saved for ${APP_NAMES[state.eng]}!</b>\n📄 <code>${doc.file_name || "file"}</code>\n\nUsers ab <code>/getfiles</code> ya <b>📂 Get Files</b> se download kar sakte hain.`
+  );
+});
+
 // ---------- HIDDEN OWNER-ONLY ENGINE CONTROL (/setengine & /removeengine) ----------
 function buildOwnerEngineKeyboard(selectedArr, mode) {
   const rows = [];
@@ -360,17 +581,20 @@ function buildOwnerEngineKeyboard(selectedArr, mode) {
     const r = [];
     for (const eng of ALL_ENGINES.slice(i, i + 2)) {
       const active = selectedArr.includes(eng);
-      r.push({
-        text: `${active ? "✅" : "❌"} ${ENGINE_META[eng].short}`,
-        callback_data: `own_eng_tgl_${mode}_${eng}`,
-        style: active ? "success" : "danger"
-      });
+      r.push(
+        mkBtn(
+          `${active ? "✅" : "❌"} ${ENGINE_META[eng].short}`,
+          active ? "success" : "danger",
+          ENGINE_META[eng].icon_id,
+          { callback_data: `own_eng_tgl_${mode}_${eng}` }
+        )
+      );
     }
     rows.push(r);
   }
   rows.push([
-    { text: "✅ Save & Confirm", callback_data: `own_eng_save_${mode}`, style: "primary" },
-    { text: "❌ Cancel", callback_data: "own_eng_cancel", style: "danger" }
+    mkBtn("✅ Save & Confirm", "primary", BTN_ICONS.confirm, { callback_data: `own_eng_save_${mode}` }),
+    mkBtn("❌ Cancel", "danger", BTN_ICONS.cancel, { callback_data: "own_eng_cancel" })
   ]);
   return { inline_keyboard: rows };
 }
@@ -409,11 +633,10 @@ bot.action(/^own_eng_save_(set|rem)$/, async (ctx) => {
     return ctx.answerCbQuery("⚠️ Kam se kam 1 engine active rakhein!", { show_alert: true });
   }
   setProp("enabled_engines", tmp);
-  delete db[`owner_tmp_eng_${ctx.from.id}`];
-  deleteKeyFromDB(`owner_tmp_eng_${ctx.from.id}`);
+  delProp(`owner_tmp_eng_${ctx.from.id}`);
   await ctx.answerCbQuery("✅ Engines Updated!");
   await ctx.editMessageText(
-    `✅ <b>Bot Engines Updated Successfully!</b>\n\nActive Engines (${tmp.length}):\n` +
+    `✅ <b>Bot Engines Updated Successfully!</b>\n\nMode: <b>${tmp.length === 1 ? "Single-Engine Direct Buy" : "Multi-Engine Store"}</b>\nActive Engines (${tmp.length}):\n` +
       tmp.map((e) => `• <b>${ENGINE_META[e].title}</b>`).join("\n"),
     { parse_mode: "HTML" }
   );
@@ -443,13 +666,9 @@ async function cancelDepositOrder(ctx) {
   if (p && p.qr_msg_id) {
     await bot.telegram.deleteMessage(uid, p.qr_msg_id).catch(() => {});
   }
-  delete db[`${uid}_fg_pending`];
-  deleteKeyFromDB(`${uid}_fg_pending`);
+  delProp(`${uid}_fg_pending`);
   clearUserState(uid);
-
-  if (ctx.callbackQuery) {
-    await ctx.deleteMessage().catch(() => {});
-  }
+  if (ctx.callbackQuery) await ctx.deleteMessage().catch(() => {});
   await ctx.reply("❌ Deposit order cancel kar diya gaya hai aur QR remove kar diya gaya hai.");
   return runStartt(ctx);
 }
@@ -460,7 +679,6 @@ bot.hears(["➕ Add Balance", "Add Balance"], async (ctx) => {
   if (!KEY) {
     return ctx.replyWithHTML("⚠️ <b>Setup Error:</b> Admin ne abhi <code>FG_API_KEY</code> set nahi ki hai.\nAdmin can use <code>/setfamapi</code>.");
   }
-
   setUserState(uid, { action: "awaiting_deposit_amount" });
   return ctx.replyWithHTML(
     `💰 <b>Enter Deposit Amount</b>\n\n` +
@@ -468,7 +686,7 @@ bot.hears(["➕ Add Balance", "Add Balance"], async (ctx) => {
       `⏳ Minimum deposit: ₹1`,
     {
       reply_markup: {
-        keyboard: [[{ text: "❌ Cancel Order", style: "danger" }]],
+        keyboard: [[mkBtn("❌ Cancel Order", "danger", BTN_ICONS.cancel)]],
         resize_keyboard: true,
         one_time_keyboard: true
       }
@@ -498,7 +716,7 @@ async function startFamGatewayOrder(ctx, amount) {
 
   await ctx.replyWithHTML(`⏳ <b>Generating UPI QR for ₹${amount}...</b>`, {
     reply_markup: {
-      keyboard: [[{ text: "❌ Cancel Order", style: "danger" }]],
+      keyboard: [[mkBtn("❌ Cancel Order", "danger", BTN_ICONS.cancel)]],
       resize_keyboard: true
     }
   });
@@ -506,14 +724,8 @@ async function startFamGatewayOrder(ctx, amount) {
   try {
     const resp = await fetch("https://famgateway.in/api/create-order", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Api-Key": KEY
-      },
-      body: JSON.stringify({
-        amount,
-        customer_name: ctx.from.first_name || "Customer"
-      })
+      headers: { "Content-Type": "application/json", "X-Api-Key": KEY },
+      body: JSON.stringify({ amount, customer_name: ctx.from.first_name || "Customer" })
     });
     const res = await resp.json();
 
@@ -521,11 +733,7 @@ async function startFamGatewayOrder(ctx, amount) {
       const failReason = res.message || res.error || "QR URL not returned";
       return ctx.replyWithHTML(
         `❌ <b>Order Failed</b>\n📌 <b>Reason:</b> <code>${failReason}</code>`,
-        {
-          reply_markup: {
-            inline_keyboard: [[{ text: "🔄 Try Again", callback_data: "d_retry", style: "primary" }]]
-          }
-        }
+        { reply_markup: { inline_keyboard: [[mkBtn("🔄 Try Again", "primary", BTN_ICONS.stock, { callback_data: "d_retry" })]] } }
       );
     }
 
@@ -545,8 +753,8 @@ async function startFamGatewayOrder(ctx, amount) {
       parse_mode: "HTML",
       reply_markup: {
         inline_keyboard: [
-          [{ text: "💳 Open Web / UPI Checkout", url: d.checkout_url, style: "success" }],
-          [{ text: "❌ Cancel Order", callback_data: "d_cancel", style: "danger" }]
+          [mkBtn("💳 Open Web / UPI Checkout", "success", BTN_ICONS.balance, { url: d.checkout_url })],
+          [mkBtn("❌ Cancel Order", "danger", BTN_ICONS.cancel, { callback_data: "d_cancel" })]
         ]
       }
     });
@@ -570,16 +778,13 @@ async function startFamGatewayOrder(ctx, amount) {
         if (r.status === "success") {
           stopDepositPoll(uid);
           if (getProp(`fg_done_${p.order_id}`) || (r.utr && getProp(`utr_${r.utr}`))) {
-            delete db[`${uid}_fg_pending`];
-            deleteKeyFromDB(`${uid}_fg_pending`);
+            delProp(`${uid}_fg_pending`);
             return;
           }
 
           setProp(`fg_done_${p.order_id}`, true);
           if (r.utr) setProp(`utr_${r.utr}`, true);
-          delete db[`${uid}_fg_pending`];
-          deleteKeyFromDB(`${uid}_fg_pending`);
-
+          delProp(`${uid}_fg_pending`);
           if (p.qr_msg_id) bot.telegram.deleteMessage(uid, p.qr_msg_id).catch(() => {});
 
           const addAmt = parseFloat(p.amount) || parseFloat(r.amount) || 0;
@@ -609,16 +814,14 @@ async function startFamGatewayOrder(ctx, amount) {
         } else if (r.status === "expired") {
           stopDepositPoll(uid);
           if (p.qr_msg_id) bot.telegram.deleteMessage(uid, p.qr_msg_id).catch(() => {});
-          delete db[`${uid}_fg_pending`];
-          deleteKeyFromDB(`${uid}_fg_pending`);
+          delProp(`${uid}_fg_pending`);
           bot.telegram.sendMessage(uid, "⌛ Order expire ho gaya.", getMainKeyboard()).catch(() => {});
         } else {
           p.tries += 1;
           if (p.tries >= 250) {
             stopDepositPoll(uid);
             if (p.qr_msg_id) bot.telegram.deleteMessage(uid, p.qr_msg_id).catch(() => {});
-            delete db[`${uid}_fg_pending`];
-            deleteKeyFromDB(`${uid}_fg_pending`);
+            delProp(`${uid}_fg_pending`);
             bot.telegram.sendMessage(uid, "⌛ Time out ho gaya. Agar paise kat gaye hain to support se admin ko batayein.", getMainKeyboard()).catch(() => {});
           } else {
             setProp(`${uid}_fg_pending`, p);
@@ -630,12 +833,29 @@ async function startFamGatewayOrder(ctx, amount) {
   } catch (err) {
     return ctx.replyWithHTML(
       `⚠️ <b>QR Generate Nahi Ho Paaya!</b>\n📌 <b>Reason:</b> <code>${String(err.message || err).substring(0, 150)}</code>`,
-      { reply_markup: { inline_keyboard: [[{ text: "🔄 Retry Deposit", callback_data: "d_retry", style: "primary" }]] } }
+      { reply_markup: { inline_keyboard: [[mkBtn("🔄 Retry Deposit", "primary", BTN_ICONS.stock, { callback_data: "d_retry" })]] } }
     );
   }
 }
 
-// ---------- ADMIN COMMANDS: /setfamapi, /setlog, /setuserlog, /teamlist ----------
+// ---------- ADMIN COMMANDS ----------
+bot.command(["setwelcome", "setWelcome"], async (ctx) => {
+  if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+  const parts = ctx.message.text.trim().split(/\s+/);
+  if (parts.length >= 2 && parts[1].toLowerCase() === "reset") {
+    delProp("custom_welcome_msg");
+    return ctx.replyWithHTML("🔄 <b>Welcome message reset to default!</b>");
+  }
+  setUserState(ctx.from.id, { action: "set_welcome_msg" });
+  return ctx.replyWithHTML(
+    `📝 <b>Send New Welcome Message (HTML supported):</b>\n\n` +
+      `Available placeholders:\n` +
+      `• <code>{store}</code> — Store Name\n• <code>{name}</code> — User Name\n• <code>{botid}</code> — Bot ID\n` +
+      `• <code>{role}</code> — User / Reseller\n• <code>{balance}</code> — Wallet Balance\n• <code>{uid}</code> — User ID\n\n` +
+      `Reset karne ke liye <code>/setwelcome reset</code> bhejein.`
+  );
+});
+
 bot.command(["setfamapi", "setfgapi"], async (ctx) => {
   if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
   const parts = ctx.message.text.trim().split(/\s+/);
@@ -686,7 +906,6 @@ bot.command(["teamlist", "team"], async (ctx) => {
   await ctx.reply(shortcut.trim());
 });
 
-// ---------- DIRECT ADMIN COMMANDS: /addbalance & /removebalance ----------
 bot.command(["addbalance", "addBalance"], async (ctx) => {
   if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
   const parts = ctx.message.text.trim().split(/\s+/);
@@ -694,7 +913,6 @@ bot.command(["addbalance", "addBalance"], async (ctx) => {
   const targetId = String(parts[1]);
   const amt = Number(parts[2]);
   if (isNaN(amt) || amt <= 0) return ctx.reply("❌ Invalid amount.");
-
   const next = getBalance(targetId) + amt;
   setBalance(targetId, next);
   await ctx.replyWithHTML(`✅ <b>Balance Added!</b>\n🆔 User ID: <code>${targetId}</code>\n➕ Added: <b>₹${amt}</b>\n💰 New Balance: <b>₹${next}</b>`);
@@ -708,7 +926,6 @@ bot.command(["removebalance", "removeBalance", "rembalance"], async (ctx) => {
   const targetId = String(parts[1]);
   const amt = Number(parts[2]);
   if (isNaN(amt) || amt <= 0) return ctx.reply("❌ Invalid amount.");
-
   const next = Math.max(0, getBalance(targetId) - amt);
   setBalance(targetId, next);
   await ctx.replyWithHTML(`✅ <b>Balance Removed!</b>\n🆔 User ID: <code>${targetId}</code>\n➖ Removed: <b>₹${amt}</b>\n💰 New Balance: <b>₹${next}</b>`);
@@ -721,13 +938,11 @@ bot.command(["fake", "unfake"], async (ctx) => {
   const isRemove = text.toLowerCase().startsWith("/unfake");
   const raw = text.replace(/^\/(un)?fake\s*/i, "").trim().toLowerCase();
   const parts = raw ? raw.split(/\s+/) : [];
-
   if (parts.length === 0) {
     return ctx.replyWithHTML(
       "🧪 <b>Fake Stock Usage:</b>\n\n• <code>/fake kuro carrom 1 3 7 15 30 90</code>\n• <code>/fake rexo carrom all</code>\n• <code>/fake all</code>\n• <code>/unfake all</code>"
     );
   }
-
   const targetEng = parts[0];
   const targetGame = parts[1] || "all";
   const targetDays = parts.slice(2);
@@ -742,7 +957,6 @@ bot.command(["fake", "unfake"], async (ctx) => {
         const sKey = `${eng}_${g}_${d}_stock`;
         let arr = getProp(sKey, []);
         if (!Array.isArray(arr)) arr = [];
-
         if (isRemove) {
           const clean = arr.filter((k) => !String(k).startsWith("TEST-"));
           count += arr.length - clean.length;
@@ -757,7 +971,6 @@ bot.command(["fake", "unfake"], async (ctx) => {
       }
     }
   }
-
   return ctx.replyWithHTML(isRemove ? `🧹 <b>Removed ${count} fake keys!</b>` : `🧪 <b>Added ${count} fake test keys!</b>`);
 });
 
@@ -767,7 +980,6 @@ bot.command(["fakeprice", "testprice"], async (ctx) => {
   const target = raw || "all";
   const demoRates = { 1: 50, 3: 100, 7: 200, 10: 250, 15: 350, 30: 600, 90: 1500 };
   let updated = 0;
-
   for (const eng in TEST_CATALOG) {
     if (target !== "all" && eng !== target) continue;
     for (const g in TEST_CATALOG[eng]) {
@@ -777,27 +989,23 @@ bot.command(["fakeprice", "testprice"], async (ctx) => {
       }
     }
   }
-
   return ctx.replyWithHTML(`💲 <b>Test Prices Applied!</b>\n🎯 Target: <code>${target.toUpperCase()}</code>\n🔄 Plans Updated: <b>${updated}</b>`);
 });
 
-// ---------- PURCHASE FLOW ----------
+// ---------- PURCHASE FLOW (MULTI-ENGINE & SINGLE-ENGINE) ----------
 bot.hears(["🛒 Purchase Product", "Purchase Product"], async (ctx) => {
   clearUserState(ctx.from.id);
   const enabled = getEnabledEngines();
+  if (enabled.length === 1) return showSelectGameMenu(ctx, enabled[0]);
   const kb = [];
   for (let i = 0; i < enabled.length; i += 2) {
     const row = [];
     for (const eng of enabled.slice(i, i + 2)) {
-      row.push({
-        text: ENGINE_META[eng].label,
-        style: ENGINE_META[eng].priceStyle
-      });
+      row.push(mkBtn(ENGINE_META[eng].label, ENGINE_META[eng].priceStyle, ENGINE_META[eng].icon_id));
     }
     kb.push(row);
   }
-  kb.push([{ text: "❌ Cancel", style: "danger" }]);
-
+  kb.push([mkBtn("❌ Cancel", "danger", BTN_ICONS.cancel)]);
   await ctx.replyWithHTML(`🛒 <b>Select Engine to Purchase:</b>`, {
     reply_markup: { keyboard: kb, resize_keyboard: true }
   });
@@ -805,9 +1013,7 @@ bot.hears(["🛒 Purchase Product", "Purchase Product"], async (ctx) => {
 
 async function showSelectGameMenu(ctx, app) {
   const uid = String(ctx.from.id);
-  if (!getEnabledEngines().includes(app)) {
-    return ctx.reply("⚠️ Yeh engine abhi available nahi hai.");
-  }
+  if (!getEnabledEngines().includes(app)) return ctx.reply("⚠️ Yeh engine abhi available nahi hai.");
   const meta = ENGINE_META[app];
   setProp(`${uid}_selected_app`, app);
   setProp(`${uid}_purchase_step`, "game");
@@ -815,38 +1021,18 @@ async function showSelectGameMenu(ctx, app) {
   const isCarromOnly = app === "shinigami" || app === "kuro";
   const keyboardRows = isCarromOnly
     ? [
-        [{ text: "Carrom", style: meta.styleCarrom }],
-        [{ text: "🔙 Back", style: "danger" }]
+        [mkBtn("Carrom", meta.styleCarrom, GAME_ICONS.carrom)],
+        [mkBtn("🔙 Back", "danger", BTN_ICONS.back)]
       ]
     : [
-        [{ text: "8BP", style: meta.style8bp }],
-        [{ text: "Carrom", style: meta.styleCarrom }],
-        [{ text: "🔙 Back", style: "danger" }]
+        [mkBtn("8BP", meta.style8bp, GAME_ICONS["8bp"])],
+        [mkBtn("Carrom", meta.styleCarrom, GAME_ICONS.carrom)],
+        [mkBtn("🔙 Back", "danger", BTN_ICONS.back)]
       ];
 
   await ctx.replyWithHTML(
-    `🙏 Thanks for Choosing <b>${meta.title}</b>!\n\n` +
-      `🎮 Select your game below.\n\n` +
-      `💰 Want to check <b>${meta.title}</b> prices?\n` +
-      `👇 Tap the button below to view the current price list. 👇`,
+    `🙏 Thanks for Choosing <b>${meta.title}</b>!\n\n🎮 Select your game below.`,
     { reply_markup: { keyboard: keyboardRows, resize_keyboard: true } }
-  );
-
-  await ctx.replyWithHTML(
-    `<b>${meta.title}</b> Price List\n\n👇 Check your prices below 👇`,
-    {
-      reply_markup: {
-        inline_keyboard: [
-          [
-            {
-              text: `${meta.short} 💰 Check Price`,
-              callback_data: `price_eng_${app}`,
-              style: meta.priceStyle
-            }
-          ]
-        ]
-      }
-    }
   );
 }
 
@@ -868,19 +1054,16 @@ async function sendAllEnginesPriceList(ctx) {
 
 bot.hears(["💰 Prices", "Prices"], async (ctx) => {
   const enabled = getEnabledEngines();
-  const rows = [[{ text: "📋 All Engines Price List", callback_data: "price_all_engines", style: "success" }]];
+  if (enabled.length === 1) return ctx.replyWithHTML(buildPriceListText(String(ctx.from.id), enabled[0]));
+  const rows = [[mkBtn("📋 All Engines Price List", "success", BTN_ICONS.prices, { callback_data: "price_all_engines" })]];
   for (let i = 0; i < enabled.length; i += 2) {
     rows.push(
-      enabled.slice(i, i + 2).map((eng) => ({
-        text: ENGINE_META[eng].short,
-        callback_data: `price_eng_${eng}`,
-        style: ENGINE_META[eng].priceStyle
-      }))
+      enabled.slice(i, i + 2).map((eng) =>
+        mkBtn(ENGINE_META[eng].short, ENGINE_META[eng].priceStyle, ENGINE_META[eng].icon_id, { callback_data: `price_eng_${eng}` })
+      )
     );
   }
-  await ctx.replyWithHTML(`💰 <b>Select Engine to View Price List:</b>`, {
-    reply_markup: { inline_keyboard: rows }
-  });
+  await ctx.replyWithHTML(`💰 <b>Select Engine to View Price List:</b>`, { reply_markup: { inline_keyboard: rows } });
 });
 
 bot.action("price_all_engines", async (ctx) => {
@@ -900,6 +1083,7 @@ bot.command(["pricelist", "priceList"], async (ctx) => {
   const args = ctx.message.text.trim().split(/\s+/);
   const enabled = getEnabledEngines();
   if (args.length < 2) {
+    if (enabled.length === 1) return ctx.replyWithHTML(buildPriceListText(uid, enabled[0]));
     return ctx.reply("Example:\n/pricelist all\n" + enabled.map((e) => `/pricelist ${e}`).join("\n"));
   }
   const engine = args[1].toLowerCase();
@@ -913,67 +1097,32 @@ async function showSelectDurationMenu(ctx) {
   const uid = String(ctx.from.id);
   const engine = getProp(`${uid}_selected_app`);
   const game = (getProp(`${uid}_selected_game`) || "").toLowerCase();
-
-  if (engine === "snake") {
-    return ctx.replyWithHTML("⏳ Select Duration", {
-      reply_markup: {
-        keyboard: [
-          [{ text: "3 Days", style: "primary" }, { text: "10 Days", style: "primary" }],
-          [{ text: "30 Days", style: "success" }, { text: "90 Days", style: "success" }],
-          [{ text: "🔙 Back", style: "danger" }]
-        ],
-        resize_keyboard: true
-      }
-    });
+  const durs = getEngineDurations(engine).filter((d) => !(engine === "bolt" && game === "8bp" && d === 90));
+  const kb = [];
+  for (let i = 0; i < durs.length; i += 2) {
+    kb.push(
+      durs.slice(i, i + 2).map((d) =>
+        mkBtn(`${d} Day${d > 1 ? "s" : ""}`, i % 4 === 0 ? "primary" : "success", BTN_ICONS.stock)
+      )
+    );
   }
-
-  if (engine === "kos") {
-    return ctx.replyWithHTML("⏳ Select Duration", {
-      reply_markup: {
-        keyboard: [
-          [{ text: "1 Day", style: "primary" }, { text: "7 Days", style: "primary" }],
-          [{ text: "15 Days", style: "success" }, { text: "30 Days", style: "success" }],
-          [{ text: "🔙 Back", style: "danger" }]
-        ],
-        resize_keyboard: true
-      }
-    });
-  }
-
-  if (engine === "bolt") {
-    const boltKeyboard = [
-      [{ text: "1 Day", style: "success" }, { text: "3 Days", style: "primary" }],
-      [{ text: "7 Days", style: "success" }, { text: "15 Days", style: "primary" }]
-    ];
-    if (game === "8bp") boltKeyboard.push([{ text: "30 Days", style: "success" }]);
-    else boltKeyboard.push([{ text: "30 Days", style: "success" }, { text: "90 Days", style: "primary" }]);
-    boltKeyboard.push([{ text: "🔙 Back", style: "danger" }]);
-    return ctx.replyWithHTML("⏳ Select Bolt Duration", {
-      reply_markup: { keyboard: boltKeyboard, resize_keyboard: true }
-    });
-  }
-
-  if (["aimai", "shinigami", "rexo", "kuro"].includes(engine)) {
-    return ctx.replyWithHTML(`⏳ Select ${APP_NAMES[engine]} Duration`, {
-      reply_markup: {
-        keyboard: [
-          [{ text: "1 Day", style: "success" }, { text: "3 Days", style: "primary" }],
-          [{ text: "7 Days", style: "success" }, { text: "15 Days", style: "primary" }],
-          [{ text: "30 Days", style: "success" }, { text: "90 Days", style: "primary" }],
-          [{ text: "🔙 Back", style: "danger" }]
-        ],
-        resize_keyboard: true
-      }
-    });
-  }
-
-  await ctx.reply("❌ Engine not selected properly.");
-  return runStartt(ctx);
+  kb.push([mkBtn("🔙 Back", "danger", BTN_ICONS.back)]);
+  return ctx.replyWithHTML(`⏳ Select ${APP_NAMES[engine] || ""} Duration`, {
+    reply_markup: { keyboard: kb, resize_keyboard: true }
+  });
 }
 
+// Game button tap (works for BOTH Multi-Engine flow AND Single-Engine direct flow)
 bot.hears(["8BP", "Carrom"], async (ctx) => {
   const uid = String(ctx.from.id);
-  setProp(`${uid}_selected_game`, ctx.message.text.toLowerCase());
+  const selectedGame = ctx.message.text.toLowerCase();
+  setProp(`${uid}_selected_game`, selectedGame);
+
+  const step = getProp(`${uid}_purchase_step`);
+  const duration = getProp(`${uid}_selected_duration`);
+  if (step === "single_day_chosen" && duration) {
+    return showConfirmPurchase(ctx);
+  }
   setProp(`${uid}_purchase_step`, "game");
   await showSelectDurationMenu(ctx);
 });
@@ -1011,13 +1160,10 @@ async function showConfirmPurchase(ctx) {
         `👤 <b>User:</b> ${fullName} (${username})\n🆔 <b>User ID:</b> <code>${uid}</code>\n` +
         `👑 <b>Role:</b> ${role}\n💰 <b>Balance:</b> ₹${bal}\n\n` +
         `📦 <b>Product:</b> ${appName}\n🎮 <b>Game:</b> ${game.toUpperCase()}\n` +
-        `⏳ <b>Duration:</b> ${duration} Days\n🔑 <b>Key Code:</b> <code>${baseKey}</code>\n\n` +
-        `👉 Set price using /managePrices or /addreseller`
+        `⏳ <b>Duration:</b> ${duration} Days\n🔑 <b>Key Code:</b> <code>${baseKey}</code>`
     );
-
     return ctx.replyWithHTML(
-      `⚠️ <b>Price Not Confirmed / Set Yet!</b>\n\n📦 Product: ${appName}\n🎮 Game: ${game.toUpperCase()}\n⏳ Duration: ${duration} Days\n\n` +
-        `📩 <b>Your request has been sent to Admin.</b> Please try again after price is updated.`,
+      `⚠️ <b>Price Not Set Yet!</b>\n\n📦 Product: ${appName}\n🎮 Game: ${game.toUpperCase()}\n⏳ Duration: ${duration} Days\n\n📩 Request sent to Admin.`,
       getMainKeyboard()
     );
   }
@@ -1026,12 +1172,12 @@ async function showConfirmPurchase(ctx) {
     const keyboard = [];
     const maxQty = Math.max(1, Math.min(stockCount || 1, 10));
     for (let i = 1; i <= maxQty; i += 2) {
-      const row = [{ text: `${i} Key${i > 1 ? "s" : ""}`, style: "primary" }];
-      if (i + 1 <= maxQty) row.push({ text: `${i + 1} Keys`, style: "primary" });
+      const row = [mkBtn(`${i} Key${i > 1 ? "s" : ""}`, "primary")];
+      if (i + 1 <= maxQty) row.push(mkBtn(`${i + 1} Keys`, "primary"));
       keyboard.push(row);
     }
-    if (stockCount > 10) keyboard.push([{ text: "📦 All Stock", style: "success" }]);
-    keyboard.push([{ text: "❌ Cancel", style: "danger" }]);
+    if (stockCount > 10) keyboard.push([mkBtn("📦 All Stock", "success", BTN_ICONS.stock)]);
+    keyboard.push([mkBtn("❌ Cancel", "danger", BTN_ICONS.cancel)]);
 
     setUserState(uid, { action: "reseller_select_qty", key: baseKey, price, stockCount, appName, game, duration });
     return ctx.replyWithHTML(
@@ -1048,12 +1194,7 @@ async function showConfirmPurchase(ctx) {
         `💰 Price: <b>₹${price}</b>\n📊 Stock Available: ${stockCount}\n💳 Your Balance: ₹${bal}\n👤 Role: User\n\nDo you want to continue?`,
       {
         reply_markup: {
-          keyboard: [
-            [
-              { text: "✅ Yes", style: "success" },
-              { text: "❌ No", style: "danger" }
-            ]
-          ],
+          keyboard: [[mkBtn("✅ Yes", "success", BTN_ICONS.confirm), mkBtn("❌ No", "danger", BTN_ICONS.cancel)]],
           resize_keyboard: true
         }
       }
@@ -1061,16 +1202,46 @@ async function showConfirmPurchase(ctx) {
   }
 }
 
-bot.hears(["1 Day", "3 Days", "7 Days", "10 Days", "15 Days", "30 Days", "90 Days"], async (ctx) => {
+// Duration tap: Handles BOTH Direct Single-Engine Buy (Day -> Game -> Invoice) AND Multi-Engine (Engine -> Game -> Day -> Invoice)
+bot.hears(/^⚡?\s*(1|3|7|10|15|30|90)\s*Days?$/i, async (ctx) => {
   const days = ctx.message.text.replace(/[^0-9]/g, "");
   if (!days) return ctx.reply("❌ Invalid duration selected.");
   const uid = String(ctx.from.id);
+  const enabled = getEnabledEngines();
+
   setProp(`${uid}_selected_duration`, days);
+
+  if (enabled.length === 1) {
+    // Single-Engine Bot Mode
+    const eng = enabled[0];
+    setProp(`${uid}_selected_app`, eng);
+    if (eng === "shinigami" || eng === "kuro") {
+      setProp(`${uid}_selected_game`, "carrom");
+      setProp(`${uid}_purchase_step`, "duration");
+      return showConfirmPurchase(ctx);
+    }
+    setProp(`${uid}_purchase_step`, "single_day_chosen");
+    const meta = ENGINE_META[eng];
+    return ctx.replyWithHTML(
+      `🎮 <b>Select Game for ${meta.title} (${days} Day${days > 1 ? "s" : ""}):</b>`,
+      {
+        reply_markup: {
+          keyboard: [
+            [mkBtn("8BP", meta.style8bp, GAME_ICONS["8bp"]), mkBtn("Carrom", meta.styleCarrom, GAME_ICONS.carrom)],
+            [mkBtn("🔙 Back", "danger", BTN_ICONS.back)]
+          ],
+          resize_keyboard: true
+        }
+      }
+    );
+  }
+
+  // Multi-Engine Bot Mode
   setProp(`${uid}_purchase_step`, "duration");
   await showConfirmPurchase(ctx);
 });
 
-// ---------- COMPLETE PURCHASE & DELIVER (+ SALE & STOCK ALERTS TO ADMIN & PRIVATE LOG) ----------
+// ---------- COMPLETE PURCHASE & DELIVER (+ SALE & STOCK ALERTS) ----------
 async function completePurchase(ctx, key, qty) {
   const uid = String(ctx.from.id);
   const priceEach = getPrice(uid, key);
@@ -1125,11 +1296,11 @@ async function completePurchase(ctx, key, qty) {
   await ctx.replyWithHTML(
     `🟢 <b>Purchase Successful!</b>\n━━━━━━━━━━━━━━━━━━\n` +
       `📦 <b>Plan:</b> <code>${key}</code>\n🔢 <b>Qty:</b> ${qty}\n💵 <b>Paid:</b> ₹${total}\n\n` +
-      `🔑 <b>Your Key${qty > 1 ? "s" : ""}:</b>\n${keysBlock}\n\n💰 Remaining Balance: <b>₹${newBal}</b>`,
+      `🔑 <b>Your Key${qty > 1 ? "s" : ""}:</b>\n${keysBlock}\n\n💰 Remaining Balance: <b>₹${newBal}</b>\n` +
+      `📂 APK File: /getfiles`,
     getMainKeyboard()
   );
 
-  // ADMIN & PRIVATE LOG CHANNEL SALE BACKUP
   const leftCount = remaining.filter((k) => !String(k).startsWith("TEST-")).length;
   await notifyAdminAndLog(
     `🛒 <b>NEW KEY SOLD (BACKUP LOG)</b>\n━━━━━━━━━━━━━━━━━━\n` +
@@ -1139,18 +1310,13 @@ async function completePurchase(ctx, key, qty) {
       `🔑 <b>Delivered Key${qty > 1 ? "s" : ""}:</b>\n${keysBlock}\n\n🕒 ${dateStr}`
   );
 
-  // LOW / ZERO STOCK ALERT
   if (leftCount === 0) {
     await notifyAdminAndLog(
-      `🚨 <b>STOCK ZERO ALERT!</b>\n━━━━━━━━━━━━━━━━━━\n` +
-        `📦 <b>Plan:</b> <code>${key}</code>\n` +
-        `❌ Stock khatam ho chuka hai! Turant refill karein.\n🕒 ${dateStr}`
+      `🚨 <b>STOCK ZERO ALERT!</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>Plan:</b> <code>${key}</code>\n❌ Stock khatam ho chuka hai! Turant refill karein.\n🕒 ${dateStr}`
     );
   } else if (leftCount <= 3) {
     await notifyAdminAndLog(
-      `⚠️ <b>LOW STOCK ALERT!</b>\n━━━━━━━━━━━━━━━━━━\n` +
-        `📦 <b>Plan:</b> <code>${key}</code>\n` +
-        `📊 Sirf <b>${leftCount}</b> key${leftCount > 1 ? "s" : ""} bachi hain!\n🕒 ${dateStr}`
+      `⚠️ <b>LOW STOCK ALERT!</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>Plan:</b> <code>${key}</code>\n📊 Sirf <b>${leftCount}</b> key${leftCount > 1 ? "s" : ""} bachi hain!\n🕒 ${dateStr}`
     );
   }
 }
@@ -1160,7 +1326,6 @@ bot.command(["addreseller", "addReseller"], async (ctx) => {
   if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
   const args = ctx.message.text.trim().split(/\s+/);
   if (args.length < 2) return ctx.reply("Usage:\n\n/addreseller USERID USERID");
-
   const ids = args.slice(1).map(String);
   setProp("reseller_add_targets", ids);
 
@@ -1184,7 +1349,6 @@ bot.command(["addreseller", "addReseller"], async (ctx) => {
       }
     }
   }
-
   const grid = activeKeys.map((k) => `${k}=XX`).join("\n");
   await ctx.replyWithHTML(`📄 <b>Send Full Reseller Price Grid</b>\n\nReplace XX with prices:\n\n<pre>${grid}</pre>`);
   setUserState(ctx.from.id, { action: "resellerGridInput" });
@@ -1205,28 +1369,30 @@ async function sendAdminPanel(ctx) {
 
   for (let i = 0; i < enabled.length; i += 2) {
     rows.push(
-      enabled.slice(i, i + 2).map((eng) => ({
-        text: `📦 Upload ${ENGINE_META[eng].short}`,
-        callback_data: `stock_engine_${eng}`,
-        style: ENGINE_META[eng].priceStyle
-      }))
+      enabled.slice(i, i + 2).map((eng) =>
+        mkBtn(`📦 Upload ${ENGINE_META[eng].short}`, ENGINE_META[eng].priceStyle, ENGINE_META[eng].icon_id, { callback_data: `stock_engine_${eng}` })
+      )
     );
   }
   rows.push([
-    { text: "📊 View Stock", callback_data: "open_stock_menu", style: "primary" },
-    { text: "💲 Set User Price", callback_data: "manage_prices_menu", style: "success" }
+    mkBtn("📊 View Stock", "primary", BTN_ICONS.stock, { callback_data: "open_stock_menu" }),
+    mkBtn("💲 Set User Price", "success", BTN_ICONS.prices, { callback_data: "manage_prices_menu" })
   ]);
   rows.push([
-    { text: "🔑 Set FamAPI Key", callback_data: "admin_set_famapi", style: "primary" },
-    { text: "💼 View Resellers", callback_data: "admin_view_resellers", style: "success" }
+    mkBtn("📂 Set APK / File", "primary", null, { callback_data: "admin_set_file_menu" }),
+    mkBtn("📝 Set Welcome Msg", "success", null, { callback_data: "admin_set_welcome" })
   ]);
   rows.push([
-    { text: "📢 Private Log Channel", callback_data: "admin_set_log", style: "primary" },
-    { text: "📣 Public User Log", callback_data: "admin_set_user_log", style: "danger" }
+    mkBtn("🔑 Set FamAPI Key", "primary", BTN_ICONS.balance, { callback_data: "admin_set_famapi" }),
+    mkBtn("💼 View Resellers", "success", BTN_ICONS.confirm, { callback_data: "admin_view_resellers" })
   ]);
   rows.push([
-    { text: "🚫 Remove Reseller", callback_data: "admin_rem_reseller", style: "danger" },
-    { text: "📢 Broadcast", callback_data: "admin_broadcast", style: "success" }
+    mkBtn("📢 Private Log Channel", "primary", null, { callback_data: "admin_set_log" }),
+    mkBtn("📣 Public User Log", "danger", null, { callback_data: "admin_set_user_log" })
+  ]);
+  rows.push([
+    mkBtn("🚫 Remove Reseller", "danger", BTN_ICONS.cancel, { callback_data: "admin_rem_reseller" }),
+    mkBtn("📢 Broadcast", "success", BTN_ICONS.purchase, { callback_data: "admin_broadcast" })
   ]);
 
   const currentLog = getProp("log_channel", "Not Set");
@@ -1234,11 +1400,11 @@ async function sendAdminPanel(ctx) {
     `👋 <b>Hello ${ctx.from.first_name}</b>\n\n` +
       `Welcome to <b>Admin Panel</b> of @${ctx.botInfo.username}\n` +
       `🗄️ <b>DB:</b> PostgreSQL Connected\n` +
-      `📢 <b>Private Log:</b> <code>${currentLog}</code>\n\n` +
+      `📢 <b>Private Log:</b> <code>${currentLog}</code>\n` +
+      `⚙️ <b>Mode:</b> ${enabled.length === 1 ? "Single Engine (" + APP_NAMES[enabled[0]] + ")" : "Multi Engine (" + enabled.length + ")"}\n\n` +
       `• Add Balance: <code>/addbalance USERID AMOUNT</code>\n` +
-      `• Team List: <code>/teamlist</code>\n` +
-      `• Fake Stock: <code>/fake all</code> | <code>/unfake all</code>\n` +
-      `• Test Price: <code>/fakeprice all</code>`,
+      `• Files: <code>/setfile</code> | <code>/delfile ENGINE</code>\n` +
+      `• Welcome: <code>/setwelcome</code> | <code>/setwelcome reset</code>`,
     { reply_markup: { inline_keyboard: rows } }
   );
 }
@@ -1261,11 +1427,9 @@ async function showManagePricesEngine(ctx, engine) {
   const rows = [];
   for (let i = 0; i < enabled.length; i += 2) {
     rows.push(
-      enabled.slice(i, i + 2).map((eng) => ({
-        text: ENGINE_META[eng].short,
-        callback_data: `mp_${eng}`,
-        style: ENGINE_META[eng].priceStyle
-      }))
+      enabled.slice(i, i + 2).map((eng) =>
+        mkBtn(ENGINE_META[eng].short, ENGINE_META[eng].priceStyle, ENGINE_META[eng].icon_id, { callback_data: `mp_${eng}` })
+      )
     );
   }
   await ctx.replyWithHTML(`💲 <b>Select Engine to Set User Prices:</b>`, { reply_markup: { inline_keyboard: rows } });
@@ -1286,14 +1450,13 @@ bot.action(/^mp_(.+)$/, async (ctx) => {
 // ---------- CHECK STOCK MENU ----------
 async function showStockSelectionMenu(ctx) {
   const enabled = getEnabledEngines();
-  const rows = [[{ text: "📊 All Engines Stock", callback_data: "view_all_stock", style: "success" }]];
+  if (enabled.length === 1) return ctx.replyWithHTML(buildEngineStockText(enabled[0], isAdmin(ctx.from.id)));
+  const rows = [[mkBtn("📊 All Engines Stock", "success", BTN_ICONS.stock, { callback_data: "view_all_stock" })]];
   for (let i = 0; i < enabled.length; i += 2) {
     rows.push(
-      enabled.slice(i, i + 2).map((eng) => ({
-        text: ENGINE_META[eng].short,
-        callback_data: `check_stk_${eng}`,
-        style: ENGINE_META[eng].priceStyle
-      }))
+      enabled.slice(i, i + 2).map((eng) =>
+        mkBtn(ENGINE_META[eng].short, ENGINE_META[eng].priceStyle, ENGINE_META[eng].icon_id, { callback_data: `check_stk_${eng}` })
+      )
     );
   }
   await ctx.replyWithHTML(`📦 <b>Select Engine to Check Stock:</b>`, { reply_markup: { inline_keyboard: rows } });
@@ -1333,34 +1496,18 @@ bot.action(/^check_stk_(.+)$/, async (ctx) => {
 });
 
 // ---------- UPLOAD STOCK FLOW ----------
-bot.command(
-  ["stockSnakeEngine", "stockKosEngine", "stockBoltEngine", "stockAimAI", "stockShinigami", "stockRexoEngine", "stockKuroEngine"],
-  async (ctx) => {
-    if (!isAdmin(ctx.from.id)) return;
-    const t = ctx.message.text.toLowerCase();
-    let eng = "aimai";
-    if (t.includes("snake")) eng = "snake";
-    else if (t.includes("kos")) eng = "kos";
-    else if (t.includes("bolt")) eng = "bolt";
-    else if (t.includes("shinigami")) eng = "shinigami";
-    else if (t.includes("rexo")) eng = "rexo";
-    else if (t.includes("kuro")) eng = "kuro";
-    await promptStockGame(ctx, eng);
-  }
-);
-
 async function promptStockGame(ctx, eng) {
   setProp(`stk_eng_${ctx.from.id}`, eng);
   if (eng === "shinigami" || eng === "kuro") {
     return ctx.reply("Select Game:", {
-      reply_markup: { inline_keyboard: [[{ text: "🎯 Carrom", callback_data: "stk_game_carrom", style: "success" }]] }
+      reply_markup: { inline_keyboard: [[mkBtn("🎯 Carrom", "success", GAME_ICONS.carrom, { callback_data: "stk_game_carrom" })]] }
     });
   }
   return ctx.reply("Select Game:", {
     reply_markup: {
       inline_keyboard: [
-        [{ text: "🎱 8 Ball Pool", callback_data: "stk_game_8bp", style: "primary" }],
-        [{ text: "🎯 Carrom", callback_data: "stk_game_carrom", style: "success" }]
+        [mkBtn("🎱 8 Ball Pool", "primary", GAME_ICONS["8bp"], { callback_data: "stk_game_8bp" })],
+        [mkBtn("🎯 Carrom", "success", GAME_ICONS.carrom, { callback_data: "stk_game_carrom" })]
       ]
     }
   });
@@ -1378,34 +1525,15 @@ bot.action(/^stk_game_(.+)$/, async (ctx) => {
   const game = ctx.match[1];
   const eng = getProp(`stk_eng_${ctx.from.id}`);
   setProp(`stk_game_${ctx.from.id}`, game);
-
-  let rows = [];
-  if (eng === "snake") {
-    rows = [
-      [{ text: "3 Days", callback_data: "stk_dur_3", style: "primary" }, { text: "10 Days", callback_data: "stk_dur_10", style: "primary" }],
-      [{ text: "30 Days", callback_data: "stk_dur_30", style: "success" }, { text: "90 Days", callback_data: "stk_dur_90", style: "success" }]
-    ];
-  } else if (eng === "kos") {
-    rows = [
-      [{ text: "1 Day", callback_data: "stk_dur_1", style: "primary" }, { text: "7 Days", callback_data: "stk_dur_7", style: "primary" }],
-      [{ text: "15 Days", callback_data: "stk_dur_15", style: "success" }, { text: "30 Days", callback_data: "stk_dur_30", style: "success" }]
-    ];
-  } else if (eng === "bolt") {
-    rows = [
-      [{ text: "1 Day", callback_data: "stk_dur_1", style: "success" }, { text: "3 Days", callback_data: "stk_dur_3", style: "primary" }],
-      [{ text: "7 Days", callback_data: "stk_dur_7", style: "success" }, { text: "15 Days", callback_data: "stk_dur_15", style: "primary" }],
-      game === "8bp"
-        ? [{ text: "30 Days", callback_data: "stk_dur_30", style: "success" }]
-        : [{ text: "30 Days", callback_data: "stk_dur_30", style: "success" }, { text: "90 Days", callback_data: "stk_dur_90", style: "primary" }]
-    ];
-  } else {
-    rows = [
-      [{ text: "1 Day", callback_data: "stk_dur_1", style: "success" }, { text: "3 Days", callback_data: "stk_dur_3", style: "primary" }],
-      [{ text: "7 Days", callback_data: "stk_dur_7", style: "success" }, { text: "15 Days", callback_data: "stk_dur_15", style: "primary" }],
-      [{ text: "30 Days", callback_data: "stk_dur_30", style: "success" }, { text: "90 Days", callback_data: "stk_dur_90", style: "primary" }]
-    ];
+  const durs = getEngineDurations(eng).filter((d) => !(eng === "bolt" && game === "8bp" && d === 90));
+  const rows = [];
+  for (let i = 0; i < durs.length; i += 2) {
+    rows.push(
+      durs.slice(i, i + 2).map((d) =>
+        mkBtn(`${d} Day${d > 1 ? "s" : ""}`, i % 4 === 0 ? "primary" : "success", null, { callback_data: `stk_dur_${d}` })
+      )
+    );
   }
-
   await ctx.reply("Select Duration:", { reply_markup: { inline_keyboard: rows } });
 });
 
@@ -1443,8 +1571,13 @@ const simpleAction = (cb, action, msg) =>
     await ctx.replyWithHTML(msg);
   });
 
+simpleAction(
+  "admin_set_welcome",
+  "set_welcome_msg",
+  `📝 <b>Send New Welcome Message (HTML supported):</b>\n\nPlaceholders: <code>{store}</code>, <code>{name}</code>, <code>{botid}</code>, <code>{role}</code>, <code>{balance}</code>, <code>{uid}</code>\nReset karne ke liye <code>/setwelcome reset</code> bhejein.`
+);
 simpleAction("admin_set_famapi", "set_fam_api", "🔑 Apni <b>FamGateway API Key (`FG_API_KEY`)</b> paste karke bhejein:");
-simpleAction("admin_set_log", "set_log_channel", "📢 Apna Private Backup Log Channel ID (<code>-100...</code>) bhejein:\n<i>(Bot ko us channel mein Admin banakar bhejna zaroori hai.)</i>");
+simpleAction("admin_set_log", "set_log_channel", "📢 Apna Private Backup Log Channel ID (<code>-100...</code>) bhejein:");
 simpleAction("admin_set_user_log", "set_user_log_channel", "📣 Apna Public User Log Channel ID (<code>-100...</code> ya <code>@channel</code>) bhejein:");
 simpleAction("admin_rem_reseller", "rem_reseller", "🚫 Hatane ke liye Reseller User ID bhejein:");
 simpleAction("admin_broadcast", "broadcast", "📢 Broadcast message likh kar bhejein:");
@@ -1472,7 +1605,7 @@ bot.on("text", async (ctx) => {
     if (isNaN(amount) || amount < 1) {
       return ctx.replyWithHTML(
         `❌ <b>Invalid Amount:</b> Sahi number likhein (minimum ₹1).`,
-        { reply_markup: { inline_keyboard: [[{ text: "🔄 Try Again", callback_data: "d_retry", style: "primary" }]] } }
+        { reply_markup: { inline_keyboard: [[mkBtn("🔄 Try Again", "primary", BTN_ICONS.stock, { callback_data: "d_retry" })]] } }
       );
     }
     return startFamGatewayOrder(ctx, amount);
@@ -1487,29 +1620,15 @@ bot.on("text", async (ctx) => {
     }
     if (stockCount <= 0) {
       clearUserState(uid);
-      await notifyAdminAndLog(
-        `🚨 <b>STOCK OUT ALERT</b>\n📦 Product: ${state.appName} (${state.game.toUpperCase()} - ${state.duration} Days)\n👤 User tried buying: <code>${uid}</code>`
-      );
+      await notifyAdminAndLog(`🚨 <b>STOCK OUT ALERT</b>\n📦 Product: ${state.appName} (${state.game.toUpperCase()} - ${state.duration} Days)\n👤 User: <code>${uid}</code>`);
       return ctx.replyWithHTML(`🔴 <b>Out of Stock!</b>\n📦 Product: ${state.appName} (${state.game.toUpperCase()} - ${state.duration} Days)`, getMainKeyboard());
     }
-
     setUserState(uid, { action: "final_confirm_buy", key: state.key, qty: 1 });
     return ctx.replyWithHTML(
       `🧾 <b>FINAL ORDER INVOICE</b>\n━━━━━━━━━━━━━━━━━━\n` +
         `📦 Product: ${state.appName}\n🎮 Game: ${state.game.toUpperCase()}\n⏳ Duration: ${state.duration} Days\n` +
-        `🔢 Quantity: <b>1 Key</b>\n💰 <b>Total Payable: ₹${state.price}</b>\n💳 Remaining Balance After Pay: ₹${bal - state.price}\n\n` +
-        `Tap <b>✅ Confirm Order</b> to receive your key instantly:`,
-      {
-        reply_markup: {
-          keyboard: [
-            [
-              { text: "✅ Confirm Order", style: "success" },
-              { text: "❌ Cancel", style: "danger" }
-            ]
-          ],
-          resize_keyboard: true
-        }
-      }
+        `🔢 Quantity: <b>1 Key</b>\n💰 <b>Total Payable: ₹${state.price}</b>\n💳 Remaining Balance After Pay: ₹${bal - state.price}\n\nTap <b>✅ Confirm Order</b>:`,
+      { reply_markup: { keyboard: [[mkBtn("✅ Confirm Order", "success", BTN_ICONS.confirm), mkBtn("❌ Cancel", "danger", BTN_ICONS.cancel)]], resize_keyboard: true } }
     );
   }
 
@@ -1520,34 +1639,20 @@ bot.on("text", async (ctx) => {
       const m = txt.match(/^(\d+)/);
       if (m) qty = Number(m[1]);
     }
-    if (!qty || qty <= 0 || qty > state.stockCount) {
-      return ctx.reply("⚠️ Valid quantity button select karein.");
-    }
-
+    if (!qty || qty <= 0 || qty > state.stockCount) return ctx.reply("⚠️ Valid quantity button select karein.");
     const total = qty * state.price;
     const bal = getBalance(uid);
     if (bal < total) {
       clearUserState(uid);
-      return ctx.replyWithHTML(`🔴 <b>Insufficient Balance!</b>\n💵 Total for ${qty} keys: <b>₹${total}</b>\n💰 Your Balance: <b>₹${bal}</b>`, getMainKeyboard());
+      return ctx.replyWithHTML(`🔴 <b>Insufficient Balance!</b>\n💵 Total: <b>₹${total}</b>\n💰 Your Balance: <b>₹${bal}</b>`, getMainKeyboard());
     }
-
     setUserState(uid, { action: "final_confirm_buy", key: state.key, qty });
     return ctx.replyWithHTML(
       `🧾 <b>FINAL RESELLER INVOICE</b>\n━━━━━━━━━━━━━━━━━━\n` +
         `📦 Product: ${state.appName}\n🎮 Game: ${state.game.toUpperCase()}\n⏳ Duration: ${state.duration} Days\n` +
         `🔢 Quantity: <b>${qty} Key${qty > 1 ? "s" : ""}</b>\n💵 Rate: ₹${state.price}/key\n💰 <b>Total Payable: ₹${total}</b>\n` +
-        `💳 Remaining Balance After Pay: ₹${bal - total}\n\nTap <b>✅ Confirm Order</b> to receive your keys instantly:`,
-      {
-        reply_markup: {
-          keyboard: [
-            [
-              { text: "✅ Confirm Order", style: "success" },
-              { text: "❌ Cancel", style: "danger" }
-            ]
-          ],
-          resize_keyboard: true
-        }
-      }
+        `💳 Remaining Balance After Pay: ₹${bal - total}\n\nTap <b>✅ Confirm Order</b>:`,
+      { reply_markup: { keyboard: [[mkBtn("✅ Confirm Order", "success", BTN_ICONS.confirm), mkBtn("❌ Cancel", "danger", BTN_ICONS.cancel)]], resize_keyboard: true } }
     );
   }
 
@@ -1557,16 +1662,28 @@ bot.on("text", async (ctx) => {
 
   if (!isAdmin(ctx.from.id)) return;
 
+  if (state.action === "upload_engine_file") {
+    setProp(`engine_file_${state.eng}`, { type: "link", url: txt, file_name: "Download Link" });
+    clearUserState(uid);
+    return ctx.replyWithHTML(`✅ <b>Download Link Saved for ${APP_NAMES[state.eng]}!</b>`);
+  }
+
+  if (state.action === "set_welcome_msg") {
+    setProp("custom_welcome_msg", txt);
+    clearUserState(uid);
+    return ctx.replyWithHTML("✅ <b>Custom Welcome Message saved permanently!</b>\n\nTest karne ke liye <code>/start</code> bhejein.");
+  }
+
   if (state.action === "set_fam_api") {
     setProp("FG_API_KEY", txt);
     clearUserState(uid);
-    return ctx.replyWithHTML("✅ <b>FamGateway API Key (FG_API_KEY) saved permanently!</b>");
+    return ctx.replyWithHTML("✅ <b>FamGateway API Key saved permanently!</b>");
   }
 
   if (state.action === "set_log_channel") {
     setProp("log_channel", txt);
     clearUserState(uid);
-    return ctx.replyWithHTML(`✅ Private Backup Log Channel set: <code>${txt}</code>\n\nAb har sale, deposit aur stock backup yahan jayega.`);
+    return ctx.replyWithHTML(`✅ Private Backup Log Channel set: <code>${txt}</code>`);
   }
 
   if (state.action === "set_user_log_channel") {
@@ -1611,7 +1728,6 @@ bot.on("text", async (ctx) => {
       if (isNaN(value)) continue;
       parsedGrid[key] = value;
     }
-
     let team = (getProp("team_list", []) || []).map(String);
     for (const rUid of ids) {
       const rId = String(rUid);
@@ -1620,7 +1736,6 @@ bot.on("text", async (ctx) => {
       for (const k in parsedGrid) oldGrid[k] = parsedGrid[k];
       setProp(`${rId}_grid`, oldGrid);
     }
-
     setProp("team_list", team);
     setProp("reseller_add_targets", []);
     clearUserState(uid);
@@ -1658,9 +1773,7 @@ bot.on("text", async (ctx) => {
           `⏳ <b>Duration:</b> ${state.dur} Days\n➕ <b>New Keys Added:</b> ${newKeys.length}\n\n👇 <i>Click the button below to buy now!</i>`,
         {
           parse_mode: "HTML",
-          reply_markup: {
-            inline_keyboard: [[{ text: "🛒 Buy Now", url: `https://t.me/${ctx.botInfo.username}?start=start`, style: "success" }]]
-          }
+          reply_markup: { inline_keyboard: [[mkBtn("🛒 Buy Now", "success", BTN_ICONS.purchase, { url: `https://t.me/${ctx.botInfo.username}?start=start` })]] }
         }
       ).catch(() => {});
     }
@@ -1692,14 +1805,14 @@ bot.on("text", async (ctx) => {
 const PORT = process.env.PORT || 3000;
 http.createServer((req, res) => {
   res.writeHead(200, { "Content-Type": "text/plain" });
-  res.end("Techno Aabid Store (PostgreSQL) is running on Render!");
+  res.end(`${STORE_NAME} Bot (PostgreSQL) is running on Render!`);
 }).listen(PORT, () => console.log(`HTTP listening on port ${PORT}`));
 
 initDB()
   .then(() => bot.telegram.deleteWebhook({ drop_pending_updates: true }))
-  .then(() => new Promise((r) => setTimeout(r, 2000))) // Prevents 409 overlap on Render redeploy
+  .then(() => new Promise((r) => setTimeout(r, 2000)))
   .then(() => bot.launch())
-  .then(() => console.log("🚀 Techno Aabid Store Bot started (3-Color UI + Alerts + Private Log)!"))
+  .then(() => console.log(`🚀 ${STORE_NAME} Bot started!`))
   .catch((err) => {
     console.error("Startup error:", err);
     process.exit(1);
