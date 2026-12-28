@@ -17,6 +17,7 @@ if (!DATABASE_URL) {
 const bot = new Telegraf(BOT_TOKEN);
 
 // ---------- 3-TIER ADMIN / OWNER ENVIRONMENT CONFIG ----------
+// Multiple Main Admins: comma-separated in Render (e.g. "5006281199,1234567890")
 const DEFAULT_ADMINS = (process.env.ADMIN_IDS || "5006281199")
   .split(",")
   .map((id) => Number(id.trim()))
@@ -257,17 +258,19 @@ function getMainKeyboard() {
   const rows = [];
 
   if (enabled.length === 1) {
-    // Single-Engine Bot Mode: All Buy Day buttons in Blue ("primary")
+    // Single-Engine Bot Mode: Buy 1 to 90 Days in Blue ("primary")
+    // Uses that specific engine's animated custom emoji ID (when Premium/enabled) + 🛒 fallback
     const eng = enabled[0];
+    const engineIconId = ENGINE_META[eng]?.icon_id || BTN_ICONS.purchase;
     const durs = getEngineDurations(eng);
     for (let i = 0; i < durs.length; i += 2) {
       const pair = durs.slice(i, i + 2).map((d) =>
-        mkBtn(`🛒 ${d} Day${d > 1 ? "s" : ""}`, "primary", BTN_ICONS.purchase)
+        mkBtn(`🛒 ${d} Day${d > 1 ? "s" : ""}`, "primary", engineIconId)
       );
       rows.push(pair);
     }
   } else {
-    // Multi-Engine Bot Mode: Purchase Product button in Blue ("primary")
+    // Multi-Engine Bot Mode: Purchase Product button with store animated emoji + 🛒 fallback
     rows.push([mkBtn("🛒 Purchase Product", "primary", BTN_ICONS.purchase)]);
   }
 
@@ -993,16 +996,19 @@ bot.command(["fakeprice", "testprice"], async (ctx) => {
   return ctx.replyWithHTML(`💲 <b>Test Prices Applied!</b>\n🎯 Target: <code>${target.toUpperCase()}</code>\n🔄 Plans Updated: <b>${updated}</b>`);
 });
 
-// ---------- PURCHASE FLOW (MULTI-ENGINE & SINGLE-ENGINE) ----------
+// ---------- PURCHASE FLOW (7 ENGINES: 2 ROWS BLUE, 2 ROWS GREEN, CANCEL RED) ----------
 bot.hears(["🛒 Purchase Product", "Purchase Product"], async (ctx) => {
   clearUserState(ctx.from.id);
   const enabled = getEnabledEngines();
   if (enabled.length === 1) return showSelectGameMenu(ctx, enabled[0]);
   const kb = [];
   for (let i = 0; i < enabled.length; i += 2) {
+    const rowIndex = Math.floor(i / 2);
+    // Pehli 2 rows (0, 1) -> primary (Blue), 3rd & 4th rows (2, 3) -> success (Green)
+    const rowColor = rowIndex < 2 ? "primary" : "success";
     const row = [];
     for (const eng of enabled.slice(i, i + 2)) {
-      row.push(mkBtn(ENGINE_META[eng].label, ENGINE_META[eng].priceStyle, ENGINE_META[eng].icon_id));
+      row.push(mkBtn(ENGINE_META[eng].label, rowColor, ENGINE_META[eng].icon_id));
     }
     kb.push(row);
   }
@@ -1098,12 +1104,13 @@ async function showSelectDurationMenu(ctx) {
   const uid = String(ctx.from.id);
   const engine = getProp(`${uid}_selected_app`);
   const game = (getProp(`${uid}_selected_game`) || "").toLowerCase();
+  const engineIconId = ENGINE_META[engine]?.icon_id || BTN_ICONS.purchase;
   const durs = getEngineDurations(engine).filter((d) => !(engine === "bolt" && game === "8bp" && d === 90));
   const kb = [];
   for (let i = 0; i < durs.length; i += 2) {
     kb.push(
       durs.slice(i, i + 2).map((d) =>
-        mkBtn(`🛒 ${d} Day${d > 1 ? "s" : ""}`, "primary", BTN_ICONS.stock)
+        mkBtn(`🛒 ${d} Day${d > 1 ? "s" : ""}`, "primary", engineIconId)
       )
     );
   }
@@ -1368,32 +1375,41 @@ async function sendAdminPanel(ctx) {
   const enabled = getEnabledEngines();
   const rows = [];
 
+  // Upload Engine rows: 2 rows primary (Blue), next 2 rows success (Green)
   for (let i = 0; i < enabled.length; i += 2) {
+    const rowIndex = Math.floor(i / 2);
+    const rowColor = rowIndex % 4 < 2 ? "primary" : "success";
     rows.push(
       enabled.slice(i, i + 2).map((eng) =>
-        mkBtn(`📦 Upload ${ENGINE_META[eng].short}`, ENGINE_META[eng].priceStyle, ENGINE_META[eng].icon_id, { callback_data: `stock_engine_${eng}` })
+        mkBtn(`📦 Upload ${ENGINE_META[eng].short}`, rowColor, ENGINE_META[eng].icon_id, { callback_data: `stock_engine_${eng}` })
       )
     );
   }
+
+  // Next 2 rows: Blue ("primary")
   rows.push([
     mkBtn("📊 View Stock", "primary", BTN_ICONS.stock, { callback_data: "open_stock_menu" }),
-    mkBtn("💲 Set User Price", "success", BTN_ICONS.prices, { callback_data: "manage_prices_menu" })
+    mkBtn("💲 Set User Price", "primary", BTN_ICONS.prices, { callback_data: "manage_prices_menu" })
   ]);
   rows.push([
     mkBtn("📂 Set APK / File", "primary", null, { callback_data: "admin_set_file_menu" }),
-    mkBtn("📝 Set Welcome Msg", "success", null, { callback_data: "admin_set_welcome" })
+    mkBtn("📝 Set Welcome Msg", "primary", null, { callback_data: "admin_set_welcome" })
   ]);
+
+  // Next 2 rows: Green ("success")
   rows.push([
-    mkBtn("🔑 Set FamAPI Key", "primary", BTN_ICONS.balance, { callback_data: "admin_set_famapi" }),
+    mkBtn("🔑 Set FamAPI Key", "success", BTN_ICONS.balance, { callback_data: "admin_set_famapi" }),
     mkBtn("💼 View Resellers", "success", BTN_ICONS.confirm, { callback_data: "admin_view_resellers" })
   ]);
   rows.push([
-    mkBtn("📢 Private Log Channel", "primary", null, { callback_data: "admin_set_log" }),
-    mkBtn("📣 Public User Log", "danger", null, { callback_data: "admin_set_user_log" })
+    mkBtn("📢 Private Log Channel", "success", null, { callback_data: "admin_set_log" }),
+    mkBtn("📣 Public User Log", "success", null, { callback_data: "admin_set_user_log" })
   ]);
+
+  // Last row: Red ("danger")
   rows.push([
     mkBtn("🚫 Remove Reseller", "danger", BTN_ICONS.cancel, { callback_data: "admin_rem_reseller" }),
-    mkBtn("📢 Broadcast", "success", BTN_ICONS.purchase, { callback_data: "admin_broadcast" })
+    mkBtn("📢 Broadcast", "danger", BTN_ICONS.purchase, { callback_data: "admin_broadcast" })
   ]);
 
   const currentLog = getProp("log_channel", "Not Set");
