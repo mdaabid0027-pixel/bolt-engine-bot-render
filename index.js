@@ -53,6 +53,30 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;");
 }
 
+// IST Date key helper (YYYY-MM-DD)
+function getISTDateKey(dateObj = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(dateObj);
+  const y = parts.find((p) => p.type === "year")?.value || "2026";
+  const m = parts.find((p) => p.type === "month")?.value || "01";
+  const d = parts.find((p) => p.type === "day")?.value || "01";
+  return `${y}-${m}-${d}`;
+}
+
+function getLast7DateKeys() {
+  const keys = [];
+  const now = new Date();
+  for (let i = 0; i < 7; i++) {
+    const dt = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+    keys.push(getISTDateKey(dt));
+  }
+  return keys;
+}
+
 // ---------- CUSTOM ANIMATED EMOJI ICONS ----------
 const BTN_ICONS = {
   confirm: "6285122679880031725",
@@ -183,6 +207,164 @@ const setBalance = (uid, amt) => setProp(`${uid}_balance`, Math.max(0, Number(am
 const setUserState = (uid, obj) => setProp(`state_${uid}`, obj);
 const getUserState = (uid) => getProp(`state_${uid}`, null);
 const clearUserState = (uid) => delProp(`state_${uid}`);
+
+// ---------- DAILY STATS, DEPOSIT & TOP BUYER HELPERS ----------
+function recordDailyStat(field, amount = 1) {
+  const today = getISTDateKey();
+  const stats = getProp("daily_stats", {}) || {};
+  if (!stats[today]) {
+    stats[today] = { keys_sold: 0, revenue: 0, deposits: 0, new_users: 0 };
+  }
+  stats[today][field] = (Number(stats[today][field]) || 0) + (Number(amount) || 0);
+  setProp("daily_stats", stats);
+}
+
+function recordUserPurchaseStats(uid, qty, totalPaid) {
+  const id = String(uid);
+  setProp(`${id}_total_keys`, (Number(getProp(`${id}_total_keys`, 0)) || 0) + (Number(qty) || 0));
+  setProp(`${id}_total_spent`, (Number(getProp(`${id}_total_spent`, 0)) || 0) + (Number(totalPaid) || 0));
+  let buyers = getProp("all_buyer_ids", []);
+  if (!Array.isArray(buyers)) buyers = [];
+  buyers = buyers.map(String);
+  if (!buyers.includes(id)) {
+    buyers.push(id);
+    setProp("all_buyer_ids", buyers);
+  }
+}
+
+function recordUserDepositStats(uid, amount) {
+  const id = String(uid);
+  const amt = Number(amount) || 0;
+  if (amt <= 0) return;
+  setProp(`${id}_total_deposit`, (Number(getProp(`${id}_total_deposit`, 0)) || 0) + amt);
+  setProp("global_total_deposits", (Number(getProp("global_total_deposits", 0)) || 0) + amt);
+  let buyers = getProp("all_buyer_ids", []);
+  if (!Array.isArray(buyers)) buyers = [];
+  buyers = buyers.map(String);
+  if (!buyers.includes(id)) {
+    buyers.push(id);
+    setProp("all_buyer_ids", buyers);
+  }
+  recordDailyStat("deposits", amt);
+}
+
+function buildStatsReportText() {
+  const stats = getProp("daily_stats", {}) || {};
+  const today = getISTDateKey();
+  const todayData = stats[today] || { keys_sold: 0, revenue: 0, deposits: 0, new_users: 0 };
+  const last7 = getLast7DateKeys();
+
+  let wKeys = 0;
+  let wRev = 0;
+  let wDep = 0;
+  let wUsers = 0;
+  let breakdown = "";
+
+  for (const d of last7) {
+    const s = stats[d] || { keys_sold: 0, revenue: 0, deposits: 0, new_users: 0 };
+    wKeys += Number(s.keys_sold) || 0;
+    wRev += Number(s.revenue) || 0;
+    wDep += Number(s.deposits) || 0;
+    wUsers += Number(s.new_users) || 0;
+    breakdown += `• <code>${d}</code>: ${s.keys_sold} keys | ₹${s.revenue} rev | ₹${s.deposits} dep | +${s.new_users} users\n`;
+  }
+
+  const totalUsers = Number(getProp("next_botid", 0)) || 0;
+  const totalDepsAll = Number(getProp("global_total_deposits", 0)) || 0;
+  const allBuyers = getProp("all_buyer_ids", []) || [];
+  let totalKeysAll = 0;
+  let totalRevAll = 0;
+  for (const id of allBuyers) {
+    totalKeysAll += Number(getProp(`${id}_total_keys`, 0)) || 0;
+    totalRevAll += Number(getProp(`${id}_total_spent`, 0)) || 0;
+  }
+
+  return (
+    `📊 <b>SALES & STORE STATS (${STORE_NAME})</b>\n━━━━━━━━━━━━━━━━━━\n\n` +
+    `<b>📅 Today (${today}):</b>\n` +
+    `• Keys Sold: <b>${todayData.keys_sold}</b>\n` +
+    `• Revenue: <b>₹${todayData.revenue}</b>\n` +
+    `• Deposits: <b>₹${todayData.deposits}</b>\n` +
+    `• New Users: <b>${todayData.new_users}</b>\n\n` +
+    `<b>🗓 Last 7 Days Summary:</b>\n` +
+    `• Keys Sold: <b>${wKeys}</b>\n` +
+    `• Revenue: <b>₹${wRev}</b>\n` +
+    `• Deposits: <b>₹${wDep}</b>\n` +
+    `• New Users: <b>${wUsers}</b>\n\n` +
+    `<b>📆 Daily Breakdown (7 Days):</b>\n${breakdown}\n` +
+    `<b>🏆 All-Time Total:</b>\n` +
+    `• Total Users: <b>${totalUsers}</b>\n` +
+    `• Total Keys Sold: <b>${totalKeysAll}</b>\n` +
+    `• Total Revenue: <b>₹${totalRevAll}</b>\n` +
+    `• Total Deposits: <b>₹${totalDepsAll}</b>`
+  );
+}
+
+function buildTotalDepositsText() {
+  const globalTotal = Number(getProp("global_total_deposits", 0)) || 0;
+  const stats = getProp("daily_stats", {}) || {};
+  const today = getISTDateKey();
+  const todayDep = Number((stats[today] && stats[today].deposits) || 0);
+  const last7 = getLast7DateKeys();
+  let weekDep = 0;
+  for (const d of last7) {
+    weekDep += Number((stats[d] && stats[d].deposits) || 0);
+  }
+
+  const buyers = Array.isArray(getProp("all_buyer_ids", [])) ? getProp("all_buyer_ids", []).map(String) : [];
+  const rows = buyers
+    .map((id) => ({
+      id,
+      name: getProp(`${id}_name`, "User"),
+      dep: Number(getProp(`${id}_total_deposit`, 0)) || 0,
+      role: isReseller(id) ? "Reseller" : "User"
+    }))
+    .filter((r) => r.dep > 0)
+    .sort((a, b) => b.dep - a.dep)
+    .slice(0, 15);
+
+  let text =
+    `💰 <b>TOTAL DEPOSITS REPORT</b>\n━━━━━━━━━━━━━━━━━━\n\n` +
+    `• Today Deposits: <b>₹${todayDep}</b>\n` +
+    `• Last 7 Days Deposits: <b>₹${weekDep}</b>\n` +
+    `• All-Time Total Deposits: <b>₹${globalTotal}</b>\n\n` +
+    `<b>Top Depositors:</b>\n`;
+
+  if (rows.length === 0) {
+    text += `<i>Abhi koi deposit record nahi hai.</i>`;
+  } else {
+    rows.forEach((r, idx) => {
+      text += `${idx + 1}. <b>${escapeHtml(r.name)}</b> (${r.role}) — <b>₹${r.dep}</b>\n`;
+    });
+  }
+  return text;
+}
+
+function buildTopBuyersText() {
+  const buyers = Array.isArray(getProp("all_buyer_ids", [])) ? getProp("all_buyer_ids", []).map(String) : [];
+  const list = buyers
+    .map((id) => ({
+      id,
+      name: getProp(`${id}_name`, "Unknown"),
+      keys: Number(getProp(`${id}_total_keys`, 0)) || 0,
+      dep: Number(getProp(`${id}_total_deposit`, 0)) || 0
+    }))
+    .filter((u) => u.keys > 0 || u.dep > 0)
+    .sort((a, b) => b.keys - a.keys || b.dep - a.dep)
+    .slice(0, 15);
+
+  let text = `🏆 <b>TOP BUYERS LEADERBOARD</b>\n━━━━━━━━━━━━━━━━━━\n\n`;
+  if (list.length === 0) {
+    text += `<i>Abhi koi buyer record nahi hai.</i>`;
+    return text;
+  }
+
+  list.forEach((u, i) => {
+    const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}.`;
+    text += `${medal} <b>${escapeHtml(u.name)}</b>\n   🔑 Keys: <b>${u.keys}</b> | 💰 Deposit: <b>₹${u.dep}</b>\n\n`;
+  });
+  return text.trim();
+}
 
 // ---------- ALL 7 ENGINES CONFIG ----------
 const ALL_ENGINES = ["snake", "kos", "bolt", "aimai", "shinigami", "rexo", "kuro"];
@@ -483,6 +665,33 @@ function setupBotInstance(token, botKey) {
     }
   }
 
+  async function sendBackupJson(ctx = null) {
+    const dateKey = getISTDateKey();
+    const jsonBuffer = Buffer.from(JSON.stringify(db, null, 2), "utf8");
+    const filename = `backup_${STORE_NAME.replace(/[^a-zA-Z0-9_-]/g, "_")}_${dateKey}.json`;
+    const caption =
+      `💾 <b>AUTO DATABASE BACKUP</b>\n━━━━━━━━━━━━━━━━━━\n` +
+      `🏪 Store: <b>${STORE_NAME}</b>\n` +
+      `📅 Date: <code>${dateKey}</code>\n` +
+      `🔑 Total Keys Saved: <b>${Object.keys(db).length}</b>`;
+
+    const logChannel = getProp("log_channel");
+    if (logChannel) {
+      await bot.telegram.sendDocument(
+        logChannel,
+        { source: jsonBuffer, filename },
+        { caption, parse_mode: "HTML" }
+      ).catch((err) => console.error(`[${botKey}] Backup to log channel error:`, err.message));
+    }
+
+    if (ctx) {
+      await ctx.replyWithDocument(
+        { source: jsonBuffer, filename },
+        { caption, parse_mode: "HTML" }
+      ).catch(() => ctx.reply("⚠️ Backup file bhejne mein error aaya."));
+    }
+  }
+
   async function notifyStartAdmin(htmlText) {
     if (START_NOTIFY_ADMIN_ID) {
       await bot.telegram.sendMessage(START_NOTIFY_ADMIN_ID, htmlText, { parse_mode: "HTML" }).catch((err) => {
@@ -491,7 +700,23 @@ function setupBotInstance(token, botKey) {
     }
   }
 
-  // ---------- MAIN REPLY KEYBOARD (CLEAN COLORS) ----------
+  // ---------- MAINTENANCE MODE MIDDLEWARE (ADMINS BYPASS) ----------
+  bot.use(async (ctx, next) => {
+    const isMaint = Boolean(getProp("maintenance_mode", false));
+    if (isMaint && ctx.from && !isAdmin(ctx.from.id)) {
+      const msg =
+        `🛠 <b>MAINTENANCE MODE ACTIVE</b>\n━━━━━━━━━━━━━━━━━━\n\n` +
+        `Bot abhi temporarily maintenance/update par hai.\n` +
+        `Thodi der baad dubara try karein. 🙏`;
+      if (ctx.callbackQuery) {
+        return ctx.answerCbQuery("🛠 Bot is under maintenance!", { show_alert: true });
+      }
+      return ctx.replyWithHTML(msg);
+    }
+    return next();
+  });
+
+  // ---------- MAIN REPLY KEYBOARD (CLEAN COLORS + OPTIONAL TOP BUYERS) ----------
   function getMainKeyboard() {
     const enabled = getEnabledEngines();
     const rows = [];
@@ -523,6 +748,11 @@ function setupBotInstance(token, botKey) {
       mkBtn(botKey, "🧾 Purchase History", "danger", BTN_ICONS.history)
     ]);
 
+    // Optional Top Buyers button (Only shown if Admin enabled it)
+    if (Boolean(getProp("show_top_buyers_btn", false))) {
+      rows.push([mkBtn(botKey, "🏆 Top Buyers", "success", null)]);
+    }
+
     return { reply_markup: { keyboard: rows, resize_keyboard: true } };
   }
 
@@ -546,6 +776,7 @@ function setupBotInstance(token, botKey) {
       setProp("next_botid", nextBotId);
       setProp(`${uid}_botid`, botId);
       setProp(`botid_${botId}`, uid);
+      recordDailyStat("new_users", 1);
     }
 
     const listNo = Math.floor((botId - 1) / 500) + 1;
@@ -637,6 +868,54 @@ function setupBotInstance(token, botKey) {
       return cancelDepositOrder(ctx);
     }
     return runStartt(ctx);
+  });
+
+  // ---------- TOP BUYERS (/topbuyer & 🏆 Top Buyers) ----------
+  bot.command(["topbuyer", "topbuyers", "leaderboard"], async (ctx) => {
+    await ctx.replyWithHTML(buildTopBuyersText());
+  });
+  bot.hears(["🏆 Top Buyers", "Top Buyers"], async (ctx) => {
+    await ctx.replyWithHTML(buildTopBuyersText());
+  });
+
+  // ---------- COUPON REDEEM (/redeem CODE) ----------
+  bot.command(["redeem", "coupon"], async (ctx) => {
+    const uid = String(ctx.from.id);
+    const code = (ctx.message.text.trim().split(/\s+/)[1] || "").toUpperCase();
+    if (!code) {
+      return ctx.replyWithHTML("🎟 Usage: <code>/redeem COUPONCODE</code>");
+    }
+    const coupons = getProp("coupons", {}) || {};
+    const c = coupons[code];
+    if (!c) {
+      return ctx.replyWithHTML("❌ Invalid coupon code!");
+    }
+    const usedBy = Array.isArray(c.used_by) ? c.used_by.map(String) : [];
+    if (usedBy.includes(uid)) {
+      return ctx.replyWithHTML("⚠️ Aap yeh coupon code pehle hi use kar chuke hain.");
+    }
+    if (c.max_uses > 0 && usedBy.length >= c.max_uses) {
+      return ctx.replyWithHTML("❌ Yeh coupon code expire / full ho chuka hai.");
+    }
+    if (c.type === "bonus") {
+      const bonusAmt = Number(c.value) || 0;
+      const newBal = getBalance(uid) + bonusAmt;
+      setBalance(uid, newBal);
+      usedBy.push(uid);
+      c.used_by = usedBy;
+      coupons[code] = c;
+      setProp("coupons", coupons);
+      await notifyAdminAndLog(
+        `🎟 <b>COUPON REDEEMED (BONUS)</b>\n👤 User: <code>${uid}</code>\n🏷 Code: <code>${code}</code>\n💰 Bonus: <b>₹${bonusAmt}</b>`
+      );
+      return ctx.replyWithHTML(
+        `🎉 <b>Coupon Applied!</b>\n💰 <b>₹${bonusAmt}</b> bonus wallet mein add ho gaya!\n💳 New Balance: <b>₹${newBal}</b>`
+      );
+    } else {
+      return ctx.replyWithHTML(
+        `🎟 <b>Discount Coupon Ready!</b>\nCode: <code>${code}</code> (${c.value}${c.type === "percent" ? "%" : "₹"} OFF)\n\nIsse purchase checkout ke waqt use karein.`
+      );
+    }
   });
 
   // ---------- GET FILES / APK LIBRARY ----------
@@ -971,6 +1250,7 @@ function setupBotInstance(token, botKey) {
             const txnId = r.utr ? r.utr : p.order_id;
             const newBal = getBalance(uid) + addAmt;
             setBalance(uid, newBal);
+            recordUserDepositStats(uid, addAmt);
 
             const dateStr = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
             const txns = getProp(`${uid}_transactions`, []);
@@ -1019,6 +1299,98 @@ function setupBotInstance(token, botKey) {
   }
 
   // ---------- ADMIN COMMANDS ----------
+  bot.command(["backup", "dbbackup"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    await ctx.reply("⏳ Backup JSON file generate ho rahi hai...");
+    return sendBackupJson(ctx);
+  });
+
+  bot.command(["stats", "report", "sales"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    return ctx.replyWithHTML(buildStatsReportText());
+  });
+
+  bot.command(["totaldeposit", "totaldeposits", "deposits"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    return ctx.replyWithHTML(buildTotalDepositsText());
+  });
+
+  bot.command(["maintenance", "maint"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    const next = !Boolean(getProp("maintenance_mode", false));
+    setProp("maintenance_mode", next);
+    return ctx.replyWithHTML(
+      next
+        ? "🛠 <b>Maintenance Mode: ON</b>\nAb sirf admins bot use kar sakte hain."
+        : "🟢 <b>Maintenance Mode: OFF</b>\nAb sabhi users bot use kar sakte hain."
+    );
+  });
+
+  bot.command(["toggletopbuyer", "toggletopbuyers"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    const next = !Boolean(getProp("show_top_buyers_btn", false));
+    setProp("show_top_buyers_btn", next);
+    return ctx.replyWithHTML(
+      next
+        ? "✅ <b>🏆 Top Buyers</b> button ab <code>/start</code> keyboard ke neeche ON hai!"
+        : "🚫 <b>🏆 Top Buyers</b> button <code>/start</code> keyboard se HIDE kar diya gaya hai."
+    );
+  });
+
+  bot.command(["addcoupon", "newcoupon"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    const parts = ctx.message.text.trim().split(/\s+/);
+    if (parts.length < 3) {
+      return ctx.replyWithHTML(
+        `🎟 <b>Add Coupon Usage:</b>\n\n` +
+          `• <code>/addcoupon CODE VALUE bonus [MAX_USES]</code> — Wallet bonus\n` +
+          `• <code>/addcoupon CODE VALUE percent [MAX_USES]</code> — % discount info\n\n` +
+          `Example: <code>/addcoupon DIWALI50 50 bonus 20</code>`
+      );
+    }
+    const code = parts[1].toUpperCase();
+    const val = Number(parts[2]);
+    const type = (parts[3] || "bonus").toLowerCase();
+    const maxUses = Number(parts[4] || 0);
+    if (isNaN(val) || val <= 0) return ctx.reply("❌ Invalid coupon value.");
+
+    const coupons = getProp("coupons", {}) || {};
+    coupons[code] = { code, value: val, type, max_uses: maxUses, used_by: [] };
+    setProp("coupons", coupons);
+    return ctx.replyWithHTML(
+      `✅ <b>Coupon Created!</b>\n` +
+        `🏷 Code: <code>${code}</code>\n` +
+        `💰 Value: <b>${type === "percent" ? val + "%" : "₹" + val}</b> (${type})\n` +
+        `🔢 Max Uses: <b>${maxUses === 0 ? "Unlimited" : maxUses}</b>\n\n` +
+        `Users can redeem with: <code>/redeem ${code}</code>`
+    );
+  });
+
+  bot.command(["delcoupon", "remcoupon"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    const code = (ctx.message.text.trim().split(/\s+/)[1] || "").toUpperCase();
+    if (!code) return ctx.replyWithHTML("Usage: <code>/delcoupon CODE</code>");
+    const coupons = getProp("coupons", {}) || {};
+    if (!coupons[code]) return ctx.reply("❌ Coupon not found.");
+    delete coupons[code];
+    setProp("coupons", coupons);
+    return ctx.replyWithHTML(`🗑 Deleted coupon <code>${code}</code>.`);
+  });
+
+  bot.command(["coupons", "couponlist"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    const coupons = getProp("coupons", {}) || {};
+    const keys = Object.keys(coupons);
+    if (keys.length === 0) return ctx.replyWithHTML("🎟 Koi active coupon nahi hai.");
+    let msg = `🎟 <b>ACTIVE COUPONS</b>\n━━━━━━━━━━━━━━━━━━\n\n`;
+    for (const k of keys) {
+      const c = coupons[k];
+      const used = Array.isArray(c.used_by) ? c.used_by.length : 0;
+      msg += `• <code>${c.code}</code> — ${c.type === "percent" ? c.value + "%" : "₹" + c.value} (${c.type}) | Used: ${used}/${c.max_uses || "∞"}\n`;
+    }
+    return ctx.replyWithHTML(msg);
+  });
+
   bot.command(["setwelcome", "setWelcome"], async (ctx) => {
     if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
     const parts = ctx.message.text.trim().split(/\s+/);
@@ -1073,6 +1445,7 @@ function setupBotInstance(token, botKey) {
     if (isNaN(amt) || amt <= 0) return ctx.reply("❌ Invalid amount.");
     const next = getBalance(targetId) + amt;
     setBalance(targetId, next);
+    recordUserDepositStats(targetId, amt);
     await ctx.replyWithHTML(`✅ <b>Balance Added!</b>\n🆔 User ID: <code>${targetId}</code>\n➕ Added: <b>₹${amt}</b>\n💰 New Balance: <b>₹${next}</b>`);
     bot.telegram.sendMessage(targetId, `💰 <b>₹${amt} added to your wallet!</b>\nNew Balance: <b>₹${next}</b>`, { parse_mode: "HTML" }).catch(() => {});
   });
@@ -1453,6 +1826,11 @@ function setupBotInstance(token, botKey) {
     const newBal = bal - total;
     setBalance(uid, newBal);
 
+    // Record Stats & Top Buyer data
+    recordDailyStat("keys_sold", qty);
+    recordDailyStat("revenue", total);
+    recordUserPurchaseStats(uid, qty, total);
+
     let hist = getProp(`${uid}_history`, []);
     if (!Array.isArray(hist)) hist = [];
     hist.unshift({ item: `${key} x${qty}`, price: total, key: delivered.join(", "), date: dateStr });
@@ -1526,7 +1904,7 @@ function setupBotInstance(token, botKey) {
     return startAddResellerFlow(ctx, args.slice(1).map(String));
   });
 
-  // ---------- /adminPanel (ALL ADMIN BUTTONS + CLEAN COLORS, NO /SETENGINE) ----------
+  // ---------- /adminPanel (ALL ADMIN BUTTONS + NEW FEATURES, NO /SETENGINE) ----------
   bot.command(["adminLogin", "adminlogin", "login", "setting"], async (ctx) => {
     if (isAdmin(ctx.from.id)) {
       return ctx.replyWithHTML(`🟢 <b>Admin Login Successful!</b>\n👤 <b>Admin ID:</b> <code>${ctx.from.id}</code>\n\n👉 Open panel using /adminPanel`);
@@ -1537,6 +1915,8 @@ function setupBotInstance(token, botKey) {
   async function sendAdminPanel(ctx) {
     if (!isAdmin(ctx.from.id)) return ctx.replyWithHTML("⚠️ You are not authorized to access admin panel.");
     const enabled = getEnabledEngines();
+    const isMaint = Boolean(getProp("maintenance_mode", false));
+    const showTopBtn = Boolean(getProp("show_top_buyers_btn", false));
     const rows = [];
 
     // 1. Engine Stock Upload Buttons (2-2 alternating Blue / Green)
@@ -1577,7 +1957,27 @@ function setupBotInstance(token, botKey) {
       mkBtn(botKey, "➖ Remove Balance", "danger", BTN_ICONS.cancel, { callback_data: "admin_rem_balance" })
     ]);
 
-    // 6. Fake Keys & Fake Price Testing
+    // 6. Stats, Deposits, Top Buyers & Backup
+    rows.push([
+      mkBtn(botKey, "📊 Stats (7 Days)", "primary", BTN_ICONS.stock, { callback_data: "admin_stats" }),
+      mkBtn(botKey, "💰 Total Deposits", "success", BTN_ICONS.balance, { callback_data: "admin_total_deposits" })
+    ]);
+    rows.push([
+      mkBtn(botKey, "🏆 Top Buyers", "primary", null, { callback_data: "admin_top_buyers" }),
+      mkBtn(botKey, showTopBtn ? "👁 TopBtn: ON" : "🙈 TopBtn: OFF", showTopBtn ? "success" : "danger", null, { callback_data: "admin_toggle_topbtn" })
+    ]);
+    rows.push([
+      mkBtn(botKey, "💾 Backup DB (.json)", "success", null, { callback_data: "admin_backup_db" }),
+      mkBtn(botKey, isMaint ? "🛠 Maint: ON" : "🟢 Maint: OFF", isMaint ? "danger" : "success", null, { callback_data: "admin_toggle_maint" })
+    ]);
+
+    // 7. Coupons
+    rows.push([
+      mkBtn(botKey, "🎟 Add Coupon", "primary", null, { callback_data: "admin_add_coupon" }),
+      mkBtn(botKey, "📋 View Coupons", "success", null, { callback_data: "admin_view_coupons" })
+    ]);
+
+    // 8. Fake Keys & Fake Price Testing
     rows.push([
       mkBtn(botKey, "🧪 Add Fake Keys", "primary", null, { callback_data: "admin_fake_keys_add" }),
       mkBtn(botKey, "🧹 Remove Fake Keys", "danger", null, { callback_data: "admin_fake_keys_rem" })
@@ -1587,7 +1987,7 @@ function setupBotInstance(token, botKey) {
       mkBtn(botKey, "🔄 Reset Fake Price", "danger", null, { callback_data: "admin_fake_price_reset" })
     ]);
 
-    // 7. Logs & API
+    // 9. Logs & API
     rows.push([
       mkBtn(botKey, "📢 Private Log Channel", "primary", null, { callback_data: "admin_set_log" }),
       mkBtn(botKey, "📣 Public User Log", "success", null, { callback_data: "admin_set_user_log" })
@@ -1596,7 +1996,7 @@ function setupBotInstance(token, botKey) {
       mkBtn(botKey, "🔑 Set FamAPI Key", "primary", BTN_ICONS.balance, { callback_data: "admin_set_famapi" })
     ]);
 
-    // 8. Messaging (Broadcast + Single User ID)
+    // 10. Messaging (Broadcast + Single User ID)
     rows.push([
       mkBtn(botKey, "📢 Broadcast All", "danger", BTN_ICONS.purchase, { callback_data: "admin_broadcast" }),
       mkBtn(botKey, "✉️ Msg One UserID", "primary", null, { callback_data: "admin_msg_one" })
@@ -1609,8 +2009,13 @@ function setupBotInstance(token, botKey) {
         `🗄️ <b>DB:</b> PostgreSQL Connected\n` +
         `📢 <b>Private Log:</b> <code>${currentLog}</code>\n` +
         `🎨 <b>Premium Emojis:</b> ${isEmojiActive(botKey) ? "ACTIVE (Auto)" : "NORMAL (Auto)"}\n` +
+        `🛠 <b>Maintenance:</b> ${isMaint ? "ON 🔴" : "OFF 🟢"}\n` +
+        `🏆 <b>Top Buyers Btn:</b> ${showTopBtn ? "ON" : "OFF"}\n` +
         `⚙️ <b>Mode:</b> ${enabled.length === 1 ? "Single Engine (" + APP_NAMES[enabled[0]] + ")" : "Multi Engine (" + enabled.length + ")"}\n\n` +
         `<b>Quick Admin Commands:</b>\n` +
+        `• Stats & Deposits: <code>/stats</code> | <code>/totaldeposits</code> | <code>/topbuyer</code>\n` +
+        `• Backup & Maint: <code>/backup</code> | <code>/maintenance</code> | <code>/toggletopbuyer</code>\n` +
+        `• Coupons: <code>/addcoupon CODE AMT bonus</code> | <code>/delcoupon</code> | <code>/coupons</code>\n` +
         `• Add/Rem Bal: <code>/addbalance ID AMT</code> | <code>/removebalance ID AMT</code>\n` +
         `• Resellers: <code>/addreseller ID</code> | <code>/removereseller ID</code> | <code>/teamlist</code>\n` +
         `• Fake Keys: <code>/fake all</code> | <code>/unfake all</code>\n` +
@@ -1786,6 +2191,69 @@ function setupBotInstance(token, botKey) {
     await sendTeamList(ctx);
   });
 
+  bot.action("admin_stats", async (ctx) => {
+    await ctx.answerCbQuery();
+    if (!isAdmin(ctx.from.id)) return;
+    await ctx.replyWithHTML(buildStatsReportText());
+  });
+
+  bot.action("admin_total_deposits", async (ctx) => {
+    await ctx.answerCbQuery();
+    if (!isAdmin(ctx.from.id)) return;
+    await ctx.replyWithHTML(buildTotalDepositsText());
+  });
+
+  bot.action("admin_top_buyers", async (ctx) => {
+    await ctx.answerCbQuery();
+    if (!isAdmin(ctx.from.id)) return;
+    await ctx.replyWithHTML(buildTopBuyersText());
+  });
+
+  bot.action("admin_toggle_topbtn", async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery();
+    const next = !Boolean(getProp("show_top_buyers_btn", false));
+    setProp("show_top_buyers_btn", next);
+    await ctx.answerCbQuery(next ? "Top Buyers Button ON" : "Top Buyers Button OFF");
+    await ctx.replyWithHTML(
+      next
+        ? "✅ <b>🏆 Top Buyers</b> button ab <code>/start</code> keyboard ke neeche ON hai!"
+        : "🚫 <b>🏆 Top Buyers</b> button <code>/start</code> keyboard se HIDE kar diya gaya hai."
+    );
+  });
+
+  bot.action("admin_backup_db", async (ctx) => {
+    await ctx.answerCbQuery("Generating backup...");
+    if (!isAdmin(ctx.from.id)) return;
+    await sendBackupJson(ctx);
+  });
+
+  bot.action("admin_toggle_maint", async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery();
+    const next = !Boolean(getProp("maintenance_mode", false));
+    setProp("maintenance_mode", next);
+    await ctx.answerCbQuery(next ? "Maintenance ON" : "Maintenance OFF");
+    await ctx.replyWithHTML(
+      next
+        ? "🛠 <b>Maintenance Mode: ON</b>\nAb sirf admins bot use kar sakte hain."
+        : "🟢 <b>Maintenance Mode: OFF</b>\nAb sabhi users bot use kar sakte hain."
+    );
+  });
+
+  bot.action("admin_view_coupons", async (ctx) => {
+    await ctx.answerCbQuery();
+    if (!isAdmin(ctx.from.id)) return;
+    const coupons = getProp("coupons", {}) || {};
+    const keys = Object.keys(coupons);
+    if (keys.length === 0) return ctx.replyWithHTML("🎟 Koi active coupon nahi hai.");
+    let msg = `🎟 <b>ACTIVE COUPONS</b>\n━━━━━━━━━━━━━━━━━━\n\n`;
+    for (const k of keys) {
+      const c = coupons[k];
+      const used = Array.isArray(c.used_by) ? c.used_by.length : 0;
+      msg += `• <code>${c.code}</code> — ${c.type === "percent" ? c.value + "%" : "₹" + c.value} (${c.type}) | Used: ${used}/${c.max_uses || "∞"}\n`;
+    }
+    await ctx.replyWithHTML(msg);
+  });
+
   bot.action("admin_fake_keys_add", async (ctx) => {
     await ctx.answerCbQuery();
     if (!isAdmin(ctx.from.id)) return;
@@ -1825,6 +2293,7 @@ function setupBotInstance(token, botKey) {
       await ctx.replyWithHTML(msg);
     });
 
+  simpleAction("admin_add_coupon", "admin_add_coupon_input", "🎟 Coupon add karne ke liye bhejein:\n<code>CODE VALUE bonus MAX_USES</code>\n\nExample: <code>DIWALI50 50 bonus 20</code>");
   simpleAction("admin_add_reseller", "add_reseller_ids", "➕ Reseller banne wale <b>User IDs</b> space dekar bhejein (Example: <code>123456 789012</code>):");
   simpleAction("admin_rem_reseller", "rem_reseller", "🚫 Hatane ke liye Reseller <b>User ID</b> bhejein:");
   simpleAction("admin_add_balance", "admin_add_bal_input", "➕ Balance add karne ke liye bhejein:\n<code>USERID AMOUNT</code>\n\nExample: <code>123456789 500</code>");
@@ -1904,6 +2373,23 @@ function setupBotInstance(token, botKey) {
 
     if (!isAdmin(ctx.from.id)) return;
 
+    if (state.action === "admin_add_coupon_input") {
+      const parts = txt.split(/\s+/);
+      if (parts.length < 2) return ctx.replyWithHTML("⚠️ Format: <code>CODE VALUE bonus MAX_USES</code>");
+      const code = parts[0].toUpperCase();
+      const val = Number(parts[1]);
+      const type = (parts[2] || "bonus").toLowerCase();
+      const maxUses = Number(parts[3] || 0);
+      if (isNaN(val) || val <= 0) return ctx.reply("❌ Invalid value.");
+      const coupons = getProp("coupons", {}) || {};
+      coupons[code] = { code, value: val, type, max_uses: maxUses, used_by: [] };
+      setProp("coupons", coupons);
+      clearUserState(uid);
+      return ctx.replyWithHTML(
+        `✅ <b>Coupon Created!</b>\n🏷 Code: <code>${code}</code>\n💰 Value: <b>${type === "percent" ? val + "%" : "₹" + val}</b> (${type})\n🔢 Max Uses: <b>${maxUses === 0 ? "Unlimited" : maxUses}</b>`
+      );
+    }
+
     if (state.action === "add_reseller_ids") {
       const ids = txt.split(/\s+/).map(String).filter(Boolean);
       if (!ids.length) return ctx.reply("❌ Valid User ID bhejein.");
@@ -1919,6 +2405,7 @@ function setupBotInstance(token, botKey) {
       const isAdd = state.action === "admin_add_bal_input";
       const next = isAdd ? getBalance(targetId) + amt : Math.max(0, getBalance(targetId) - amt);
       setBalance(targetId, next);
+      if (isAdd) recordUserDepositStats(targetId, amt);
       clearUserState(uid);
       if (isAdd) {
         bot.telegram.sendMessage(targetId, `💰 <b>₹${amt} added to your wallet!</b>\nNew Balance: <b>₹${next}</b>`, { parse_mode: "HTML" }).catch(() => {});
@@ -2084,6 +2571,22 @@ function setupBotInstance(token, botKey) {
       return ctx.replyWithHTML(`📢 Broadcast sent to <b>${sent}</b> users.`);
     }
   });
+
+  // ---------- AUTO DAILY REPORT AT 11:55 PM IST ----------
+  setInterval(async () => {
+    const now = new Date();
+    const timeStr = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).format(now);
+    const todayKey = getISTDateKey(now);
+    if (timeStr === "23:55" && getProp(`daily_report_sent_${botKey}`) !== todayKey) {
+      setProp(`daily_report_sent_${botKey}`, todayKey);
+      await notifyAdminAndLog(`🌙 <b>AUTO DAILY NIGHT REPORT</b>\n\n` + buildStatsReportText());
+    }
+  }, 45 * 1000);
 
   activeBots.push({ bot, botKey, token });
   return bot;
