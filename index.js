@@ -266,26 +266,45 @@ function getStockArr(key, includeTest = true) {
   return includeTest ? arr : arr.filter((k) => !String(k).startsWith("TEST-"));
 }
 
+// ---------- PRICE LIST (WITH VIP + 🏆 BADGE FOR RESELLERS) ----------
 function buildPriceListText(uid, engine) {
-  const p = (eng, game, days) => getPrice(uid, `${eng}_${game}_${days}`);
-  let text = `💰 Current Price List\n\n<b>${ENGINE_META[engine].title}</b>\n\n`;
+  const reseller = isReseller(uid);
+  const grid = getProp(`${uid}_grid`, {});
+  const fmt = (eng, game, days) => {
+    const key = `${eng}_${game}_${days}`;
+    const price = getPrice(uid, key);
+    const hasCustom =
+      reseller &&
+      grid &&
+      grid[key] !== undefined &&
+      grid[key] !== null &&
+      String(grid[key]).trim() !== "";
+    return `₹${price}${hasCustom ? " 🏆" : ""}`;
+  };
+
+  let text = reseller
+    ? `💰 <b>👑 VIP Reseller Price List 🏆</b>\n\n<b>${ENGINE_META[engine].title}</b>\n\n`
+    : `💰 Current Price List\n\n<b>${ENGINE_META[engine].title}</b>\n\n`;
 
   if (engine === "snake") {
-    text += `🎮 <b>8BP:</b>\n• 3 Days — ₹${p("snake", "8bp", "3")}\n• 10 Days — ₹${p("snake", "8bp", "10")}\n• 30 Days — ₹${p("snake", "8bp", "30")}\n• 90 Days — ₹${p("snake", "8bp", "90")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 3 Days — ₹${p("snake", "carrom", "3")}\n• 10 Days — ₹${p("snake", "carrom", "10")}\n• 30 Days — ₹${p("snake", "carrom", "30")}\n• 90 Days — ₹${p("snake", "carrom", "90")}`;
+    text += `🎮 <b>8BP:</b>\n• 3 Days — ${fmt("snake", "8bp", "3")}\n• 10 Days — ${fmt("snake", "8bp", "10")}\n• 30 Days — ${fmt("snake", "8bp", "30")}\n• 90 Days — ${fmt("snake", "8bp", "90")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 3 Days — ${fmt("snake", "carrom", "3")}\n• 10 Days — ${fmt("snake", "carrom", "10")}\n• 30 Days — ${fmt("snake", "carrom", "30")}\n• 90 Days — ${fmt("snake", "carrom", "90")}`;
   } else if (engine === "kos") {
-    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("kos", "8bp", "1")}\n• 7 Days — ₹${p("kos", "8bp", "7")}\n• 15 Days — ₹${p("kos", "8bp", "15")}\n• 30 Days — ₹${p("kos", "8bp", "30")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("kos", "carrom", "1")}\n• 7 Days — ₹${p("kos", "carrom", "7")}\n• 15 Days — ₹${p("kos", "carrom", "15")}\n• 30 Days — ₹${p("kos", "carrom", "30")}`;
+    text += `🎮 <b>8BP:</b>\n• 1 Day — ${fmt("kos", "8bp", "1")}\n• 7 Days — ${fmt("kos", "8bp", "7")}\n• 15 Days — ${fmt("kos", "8bp", "15")}\n• 30 Days — ${fmt("kos", "8bp", "30")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ${fmt("kos", "carrom", "1")}\n• 7 Days — ${fmt("kos", "carrom", "7")}\n• 15 Days — ${fmt("kos", "carrom", "15")}\n• 30 Days — ${fmt("kos", "carrom", "30")}`;
   } else if (engine === "bolt") {
-    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p("bolt", "8bp", "1")}\n• 3 Days — ₹${p("bolt", "8bp", "3")}\n• 7 Days — ₹${p("bolt", "8bp", "7")}\n• 15 Days — ₹${p("bolt", "8bp", "15")}\n• 30 Days — ₹${p("bolt", "8bp", "30")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p("bolt", "carrom", "1")}\n• 3 Days — ₹${p("bolt", "carrom", "3")}\n• 7 Days — ₹${p("bolt", "carrom", "7")}\n• 15 Days — ₹${p("bolt", "carrom", "15")}\n• 30 Days — ₹${p("bolt", "carrom", "30")}\n• 90 Days — ₹${p("bolt", "carrom", "90")}`;
+    text += `🎮 <b>8BP:</b>\n• 1 Day — ${fmt("bolt", "8bp", "1")}\n• 3 Days — ${fmt("bolt", "8bp", "3")}\n• 7 Days — ${fmt("bolt", "8bp", "7")}\n• 15 Days — ${fmt("bolt", "8bp", "15")}\n• 30 Days — ${fmt("bolt", "8bp", "30")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ${fmt("bolt", "carrom", "1")}\n• 3 Days — ${fmt("bolt", "carrom", "3")}\n• 7 Days — ${fmt("bolt", "carrom", "7")}\n• 15 Days — ${fmt("bolt", "carrom", "15")}\n• 30 Days — ${fmt("bolt", "carrom", "30")}\n• 90 Days — ${fmt("bolt", "carrom", "90")}`;
   } else if (engine === "aimai" || engine === "rexo") {
-    text += `🎮 <b>8BP:</b>\n• 1 Day — ₹${p(engine, "8bp", "1")}\n• 3 Days — ₹${p(engine, "8bp", "3")}\n• 7 Days — ₹${p(engine, "8bp", "7")}\n• 15 Days — ₹${p(engine, "8bp", "15")}\n• 30 Days — ₹${p(engine, "8bp", "30")}\n• 90 Days — ₹${p(engine, "8bp", "90")}\n\n`;
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p(engine, "carrom", "1")}\n• 3 Days — ₹${p(engine, "carrom", "3")}\n• 7 Days — ₹${p(engine, "carrom", "7")}\n• 15 Days — ₹${p(engine, "carrom", "15")}\n• 30 Days — ₹${p(engine, "carrom", "30")}\n• 90 Days — ₹${p(engine, "carrom", "90")}`;
+    text += `🎮 <b>8BP:</b>\n• 1 Day — ${fmt(engine, "8bp", "1")}\n• 3 Days — ${fmt(engine, "8bp", "3")}\n• 7 Days — ${fmt(engine, "8bp", "7")}\n• 15 Days — ${fmt(engine, "8bp", "15")}\n• 30 Days — ${fmt(engine, "8bp", "30")}\n• 90 Days — ${fmt(engine, "8bp", "90")}\n\n`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ${fmt(engine, "carrom", "1")}\n• 3 Days — ${fmt(engine, "carrom", "3")}\n• 7 Days — ${fmt(engine, "carrom", "7")}\n• 15 Days — ${fmt(engine, "carrom", "15")}\n• 30 Days — ${fmt(engine, "carrom", "30")}\n• 90 Days — ${fmt(engine, "carrom", "90")}`;
   } else if (engine === "shinigami" || engine === "kuro") {
-    text += `🎮 <b>Carrom:</b>\n• 1 Day — ₹${p(engine, "carrom", "1")}\n• 3 Days — ₹${p(engine, "carrom", "3")}\n• 7 Days — ₹${p(engine, "carrom", "7")}\n• 15 Days — ₹${p(engine, "carrom", "15")}\n• 30 Days — ₹${p(engine, "carrom", "30")}\n• 90 Days — ₹${p(engine, "carrom", "90")}`;
+    text += `🎮 <b>Carrom:</b>\n• 1 Day — ${fmt(engine, "carrom", "1")}\n• 3 Days — ${fmt(engine, "carrom", "3")}\n• 7 Days — ${fmt(engine, "carrom", "7")}\n• 15 Days — ${fmt(engine, "carrom", "15")}\n• 30 Days — ${fmt(engine, "carrom", "30")}\n• 90 Days — ${fmt(engine, "carrom", "90")}`;
   }
 
+  if (reseller) {
+    text += `\n\n<i>🏆 = Your Custom VIP Reseller Rate</i>`;
+  }
   return text;
 }
 
@@ -1034,22 +1053,78 @@ function setupBotInstance(token, botKey) {
     return ctx.replyWithHTML(isRemove ? `🧹 <b>Removed ${count} fake keys!</b>` : `🧪 <b>Added ${count} fake test keys!</b>`);
   });
 
+  // /fakeprice (Only applies to plans currently set to ₹0)
   bot.command(["fakeprice", "testprice"], async (ctx) => {
     if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
     const raw = (ctx.message.text || "").replace(/^\/(fake|test)price\s*/i, "").trim().toLowerCase();
     const target = raw || "all";
     const demoRates = { 1: 50, 3: 100, 7: 200, 10: 250, 15: 350, 30: 600, 90: 1500 };
+
+    let fakeKeys = getProp("fake_price_keys", []);
+    if (!Array.isArray(fakeKeys)) fakeKeys = [];
+
     let updated = 0;
+    let skipped = 0;
+
     for (const eng in TEST_CATALOG) {
       if (target !== "all" && eng !== target) continue;
       for (const g in TEST_CATALOG[eng]) {
         for (const d of TEST_CATALOG[eng][g]) {
-          setProp(`${eng}_${g}_${d}_price`, demoRates[d] || 100);
+          const pKey = `${eng}_${g}_${d}_price`;
+          const current = Number(getProp(pKey, 0)) || 0;
+          if (current > 0) {
+            skipped++;
+            continue;
+          }
+          setProp(pKey, demoRates[d] || 100);
+          if (!fakeKeys.includes(pKey)) fakeKeys.push(pKey);
           updated++;
         }
       }
     }
-    return ctx.replyWithHTML(`💲 <b>Test Prices Applied!</b>\n🎯 Target: <code>${target.toUpperCase()}</code>\n🔄 Plans Updated: <b>${updated}</b>`);
+
+    setProp("fake_price_keys", fakeKeys);
+    return ctx.replyWithHTML(
+      `💲 <b>Fake Test Prices Applied (Only ₹0 Plans)!</b>\n` +
+        `🎯 Target: <code>${target.toUpperCase()}</code>\n` +
+        `✅ Updated: <b>${updated}</b>\n` +
+        `⏭ Skipped (Already Set): <b>${skipped}</b>\n\n` +
+        `Hatane ke liye <code>/resetfakeprice</code> bhejein.`
+    );
+  });
+
+  // /resetfakeprice (Deletes ONLY fake prices, keeps real prices safe)
+  bot.command(["resetfakeprice", "unfakeprice", "clearfakeprice"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    const raw = (ctx.message.text || "")
+      .replace(/^\/(reset|un|clear)fakeprice\s*/i, "")
+      .trim()
+      .toLowerCase();
+    const target = raw || "all";
+
+    let fakeKeys = getProp("fake_price_keys", []);
+    if (!Array.isArray(fakeKeys) || fakeKeys.length === 0) {
+      return ctx.replyWithHTML("ℹ️ Koi fake price record nahi mila reset karne ke liye.");
+    }
+
+    let removed = 0;
+    const remaining = [];
+    for (const pKey of fakeKeys) {
+      if (target === "all" || pKey.startsWith(`${target}_`)) {
+        delProp(pKey);
+        removed++;
+      } else {
+        remaining.push(pKey);
+      }
+    }
+
+    setProp("fake_price_keys", remaining);
+    return ctx.replyWithHTML(
+      `🧹 <b>Fake Prices Reset!</b>\n` +
+        `🎯 Target: <code>${target.toUpperCase()}</code>\n` +
+        `🗑 Removed (back to ₹0): <b>${removed}</b>\n` +
+        `✅ Real set prices bilkul safe hain!`
+    );
   });
 
   // ---------- PURCHASE FLOW (2 ROWS BLUE, 2 ROWS GREEN, CANCEL RED) ----------
@@ -1465,6 +1540,7 @@ function setupBotInstance(token, botKey) {
         `⚙️ <b>Mode:</b> ${enabled.length === 1 ? "Single Engine (" + APP_NAMES[enabled[0]] + ")" : "Multi Engine (" + enabled.length + ")"}\n\n` +
         `• Add Balance: <code>/addbalance USERID AMOUNT</code>\n` +
         `• Team List: <code>/teamlist</code>\n` +
+        `• Fake Price: <code>/fakeprice</code> | <code>/resetfakeprice</code>\n` +
         `• Files: <code>/setfile</code> | <code>/delfile ENGINE</code>\n` +
         `• Welcome: <code>/setwelcome</code> | <code>/setwelcome reset</code>`,
       { reply_markup: { inline_keyboard: rows } }
