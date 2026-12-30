@@ -33,8 +33,8 @@ const START_NOTIFY_ADMIN_ID = process.env.START_NOTIFY_ADMIN_ID
 
 const STORE_NAME = process.env.STORE_NAME || "Our Store";
 
-// ---------- DEFAULT WELCOME SAMPLE (HTML) ----------
-const DEFAULT_WELCOME_TEMPLATE =
+// ---------- 3 WELCOME SAMPLES (HTML) ----------
+const WELCOME_STYLE_1 =
   `╔══════════════════════╗\n` +
   `✨ <b>WELCOME TO {store}</b> ✨\n` +
   `╚══════════════════════╝\n\n` +
@@ -44,6 +44,24 @@ const DEFAULT_WELCOME_TEMPLATE =
   `💰 <b>Balance:</b> ₹{balance}\n` +
   `📂 <b>User ID:</b> <code>{uid}</code>\n\n` +
   `<i>🚀 Choose an option from the menu below to continue.</i>`;
+
+const WELCOME_STYLE_2 =
+  `👋 <b>Hey {name}, welcome to {store}!</b>\n` +
+  `━━━━━━━━━━━━━━━━━━\n` +
+  `• <b>ID:</b> <code>{uid}</code> (#{botid})\n` +
+  `• <b>Status:</b> {role}\n` +
+  `• <b>Wallet:</b> <b>₹{balance}</b>\n\n` +
+  `Tap a button below to buy keys instantly ⚡`;
+
+const WELCOME_STYLE_3 =
+  `🔥 <b>{store} — OFFICIAL STORE</b> 🔥\n\n` +
+  `🎮 Player: <b>{name}</b>\n` +
+  `🪪 Member: <b>#{botid}</b> ({role})\n` +
+  `💳 Credits: <b>₹{balance}</b>\n` +
+  `🆔 Telegram ID: <code>{uid}</code>\n\n` +
+  `<b>👇 Instant Auto-Delivery 24×7 👇</b>`;
+
+const DEFAULT_WELCOME_TEMPLATE = WELCOME_STYLE_1;
 
 // Escape HTML so <pre> block shows raw tags for easy copy-paste editing
 function escapeHtml(str) {
@@ -448,6 +466,10 @@ function getStockArr(key, includeTest = true) {
   return includeTest ? arr : arr.filter((k) => !String(k).startsWith("TEST-"));
 }
 
+// ---------- COLOR LABEL HELPER ----------
+const STYLE_CYCLE = ["primary", "success", "danger"];
+const STYLE_LABELS = { primary: "🔵 Blue", success: "🟢 Green", danger: "🔴 Red" };
+
 // ---------- PRICE LIST (WITH VIP + 🏆 BADGE FOR RESELLERS) ----------
 function buildPriceListText(uid, engine) {
   const reseller = isReseller(uid);
@@ -501,15 +523,21 @@ function buildEngineStockText(eng, forAdmin = false) {
   return msg.trim();
 }
 
-// Helper: Send /setwelcome copy-paste editable HTML sample
+// Helper: Send /setwelcome with 3 pre-made HTML samples + current template
 async function promptSetWelcome(ctx) {
   if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
   const saved = getProp("custom_welcome_msg", null);
   const currentTemplate = saved && saved.trim() ? saved : DEFAULT_WELCOME_TEMPLATE;
 
   await ctx.replyWithHTML(
-    `📝 <b>CURRENT / SAMPLE WELCOME MESSAGE (Tap to Copy & Edit):</b>\n\n` +
-      `<pre>${escapeHtml(currentTemplate)}</pre>\n\n` +
+    `📝 <b>WELCOME MESSAGE SAMPLES (Tap to Copy & Edit):</b>\n\n` +
+      `<b>Style 1 (Classic Box):</b>\n<pre>${escapeHtml(WELCOME_STYLE_1)}</pre>\n\n` +
+      `<b>Style 2 (Modern Minimal):</b>\n<pre>${escapeHtml(WELCOME_STYLE_2)}</pre>\n\n` +
+      `<b>Style 3 (Bold Gaming):</b>\n<pre>${escapeHtml(WELCOME_STYLE_3)}</pre>`
+  );
+
+  await ctx.replyWithHTML(
+    `📌 <b>Current Active Message:</b>\n<pre>${escapeHtml(currentTemplate)}</pre>\n\n` +
       `<b>Available placeholders:</b>\n` +
       `• <code>{store}</code> — Store Name\n` +
       `• <code>{name}</code> — User Name\n` +
@@ -517,7 +545,7 @@ async function promptSetWelcome(ctx) {
       `• <code>{role}</code> — User / Reseller\n` +
       `• <code>{balance}</code> — Wallet Balance\n` +
       `• <code>{uid}</code> — User ID\n\n` +
-      `👇 Upar wale HTML block ko copy karke edit karein aur yahin reply/send kar dein.\n` +
+      `👇 Kisi bhi style ko copy karke edit karein aur yahin send kar dein.\n` +
       `Reset karne ke liye <code>/setwelcome reset</code> bhejein.`
   );
   setUserState(ctx.from.id, { action: "set_welcome_msg" });
@@ -644,6 +672,90 @@ function setupBotInstance(token, botKey) {
     return [...ALL_ENGINES];
   }
 
+  // ---------- CUSTOM ENGINE ORDER, COLUMNS & COLORS (PER BOT) ----------
+  function getEngineOrder() {
+    const enabled = getEnabledEngines();
+    const savedOrder = getProp(`bot_${botKey}_engine_order`, []);
+    const clean = [];
+    if (Array.isArray(savedOrder)) {
+      for (const e of savedOrder) {
+        if (enabled.includes(e) && !clean.includes(e)) clean.push(e);
+      }
+    }
+    for (const e of enabled) {
+      if (!clean.includes(e)) clean.push(e);
+    }
+    return clean;
+  }
+
+  function getEngineCols() {
+    const c = Number(getProp(`bot_${botKey}_engine_cols`, 2));
+    return [1, 2, 3].includes(c) ? c : 2;
+  }
+
+  function getEngineColor(eng, rowIndex = 0) {
+    const colors = getProp(`bot_${botKey}_engine_colors`, {}) || {};
+    if (colors[eng] && STYLE_CYCLE.includes(colors[eng])) {
+      return colors[eng];
+    }
+    return rowIndex < 2 ? "primary" : "success";
+  }
+
+  function buildEngineLayoutKeyboard() {
+    const order = getEngineOrder();
+    const cols = getEngineCols();
+    const rows = [];
+
+    // Row columns selector (1 / 2 / 3 buttons per row)
+    rows.push([
+      mkBtn(botKey, cols === 1 ? "✅ 1/Row" : "1/Row", cols === 1 ? "success" : "primary", null, { callback_data: "el_cols_1" }),
+      mkBtn(botKey, cols === 2 ? "✅ 2/Row" : "2/Row", cols === 2 ? "success" : "primary", null, { callback_data: "el_cols_2" }),
+      mkBtn(botKey, cols === 3 ? "✅ 3/Row" : "3/Row", cols === 3 ? "success" : "primary", null, { callback_data: "el_cols_3" })
+    ]);
+
+    // Each enabled engine with Up / Down / Color cycle
+    for (let i = 0; i < order.length; i++) {
+      const eng = order[i];
+      const rowIdx = Math.floor(i / cols);
+      const curStyle = getEngineColor(eng, rowIdx);
+      const label = `${i + 1}. ${ENGINE_META[eng].short} (${STYLE_LABELS[curStyle]})`;
+      rows.push([
+        mkBtn(botKey, label, curStyle, ENGINE_META[eng].icon_id, { callback_data: `el_col_${eng}` }),
+        mkBtn(botKey, "⬆️", "primary", null, { callback_data: `el_up_${eng}` }),
+        mkBtn(botKey, "⬇️", "primary", null, { callback_data: `el_dn_${eng}` })
+      ]);
+    }
+
+    rows.push([
+      mkBtn(botKey, "🔄 Reset Layout", "danger", null, { callback_data: "el_reset" }),
+      mkBtn(botKey, "❌ Close", "danger", BTN_ICONS.cancel, { callback_data: "close_msg" })
+    ]);
+
+    return { inline_keyboard: rows };
+  }
+
+  async function showEngineLayoutMenu(ctx, isEdit = false) {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    const cols = getEngineCols();
+    const order = getEngineOrder();
+    const text =
+      `🎨 <b>ENGINE MENU LAYOUT & COLOR</b>\n━━━━━━━━━━━━━━━━━━\n\n` +
+      `• <b>Buttons per row:</b> <code>${cols}</code>\n` +
+      `• <b>Order:</b> ${order.map((e, i) => `${i + 1}.${e.toUpperCase()}`).join(" → ")}\n\n` +
+      `👇 <b>Controls:</b>\n` +
+      `• <b>1/Row, 2/Row, 3/Row</b> — row size set karein\n` +
+      `• <b>Engine button</b> tap karke color change karein (🔵→🟢→🔴)\n` +
+      `• <b>⬆️ / ⬇️</b> se engine ko upar-neeche shift karein`;
+
+    if (isEdit) {
+      return ctx.editMessageText(text, {
+        parse_mode: "HTML",
+        reply_markup: buildEngineLayoutKeyboard()
+      }).catch(() => {});
+    }
+    return ctx.replyWithHTML(text, { reply_markup: buildEngineLayoutKeyboard() });
+  }
+
   function getAllActivePriceKeys() {
     const keys = [];
     for (const eng of getEnabledEngines()) {
@@ -748,7 +860,6 @@ function setupBotInstance(token, botKey) {
       mkBtn(botKey, "🧾 Purchase History", "danger", BTN_ICONS.history)
     ]);
 
-    // Optional Top Buyers button (Only shown if Admin enabled it)
     if (Boolean(getProp("show_top_buyers_btn", false))) {
       rows.push([mkBtn(botKey, "🏆 Top Buyers", "success", null)]);
     }
@@ -1040,7 +1151,73 @@ function setupBotInstance(token, botKey) {
     );
   });
 
-  // ---------- HIDDEN OWNER-ONLY PER-BOT ENGINE CONTROL (/setengine & /removeengine) ----------
+  // ---------- ENGINE LAYOUT & COLOR ACTIONS (ADMIN + HIDDEN OWNER) ----------
+  bot.command(["enginelayout", "menulayout", "setlayout"], (ctx) => showEngineLayoutMenu(ctx, false));
+  bot.action("admin_engine_layout", async (ctx) => {
+    await ctx.answerCbQuery();
+    await showEngineLayoutMenu(ctx, false);
+  });
+
+  bot.action(/^el_cols_(1|2|3)$/, async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery();
+    const cols = Number(ctx.match[1]);
+    setProp(`bot_${botKey}_engine_cols`, cols);
+    await ctx.answerCbQuery(`Set ${cols} buttons per row`);
+    await showEngineLayoutMenu(ctx, true);
+  });
+
+  bot.action(/^el_col_(.+)$/, async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery();
+    const eng = ctx.match[1];
+    const colors = getProp(`bot_${botKey}_engine_colors`, {}) || {};
+    const cur = colors[eng] && STYLE_CYCLE.includes(colors[eng]) ? colors[eng] : "primary";
+    const next = STYLE_CYCLE[(STYLE_CYCLE.indexOf(cur) + 1) % STYLE_CYCLE.length];
+    colors[eng] = next;
+    setProp(`bot_${botKey}_engine_colors`, colors);
+    await ctx.answerCbQuery(`${eng.toUpperCase()} ➜ ${STYLE_LABELS[next]}`);
+    await showEngineLayoutMenu(ctx, true);
+  });
+
+  bot.action(/^el_up_(.+)$/, async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery();
+    const eng = ctx.match[1];
+    const order = getEngineOrder();
+    const idx = order.indexOf(eng);
+    if (idx > 0) {
+      [order[idx - 1], order[idx]] = [order[idx], order[idx - 1]];
+      setProp(`bot_${botKey}_engine_order`, order);
+      await ctx.answerCbQuery(`${eng.toUpperCase()} moved UP`);
+    } else {
+      await ctx.answerCbQuery("Already at top");
+    }
+    await showEngineLayoutMenu(ctx, true);
+  });
+
+  bot.action(/^el_dn_(.+)$/, async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery();
+    const eng = ctx.match[1];
+    const order = getEngineOrder();
+    const idx = order.indexOf(eng);
+    if (idx >= 0 && idx < order.length - 1) {
+      [order[idx + 1], order[idx]] = [order[idx], order[idx + 1]];
+      setProp(`bot_${botKey}_engine_order`, order);
+      await ctx.answerCbQuery(`${eng.toUpperCase()} moved DOWN`);
+    } else {
+      await ctx.answerCbQuery("Already at bottom");
+    }
+    await showEngineLayoutMenu(ctx, true);
+  });
+
+  bot.action("el_reset", async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery();
+    delProp(`bot_${botKey}_engine_order`);
+    delProp(`bot_${botKey}_engine_cols`);
+    delProp(`bot_${botKey}_engine_colors`);
+    await ctx.answerCbQuery("Layout reset to default");
+    await showEngineLayoutMenu(ctx, true);
+  });
+
+  // ---------- HIDDEN OWNER-ONLY PANEL (/hiddenpanel) & ENGINE CONTROL ----------
   function buildOwnerEngineKeyboard(selectedArr, mode) {
     const rows = [];
     for (let i = 0; i < ALL_ENGINES.length; i += 2) {
@@ -1065,6 +1242,74 @@ function setupBotInstance(token, botKey) {
     ]);
     return { inline_keyboard: rows };
   }
+
+  bot.command(["hiddenpanel", "ownerpanel", "hp"], async (ctx) => {
+    if (!isOwner(ctx.from.id)) return;
+    const enabled = getEnabledEngines();
+    const isMaint = Boolean(getProp("maintenance_mode", false));
+    await ctx.replyWithHTML(
+      `🔐 <b>HIDDEN OWNER PANEL (@${ctx.botInfo.username})</b>\n━━━━━━━━━━━━━━━━━━\n\n` +
+        `• <b>Owner ID:</b> <code>${OWNER_ID}</code>\n` +
+        `• <b>Active Engines (${enabled.length}):</b> <code>${enabled.join(", ")}</code>\n` +
+        `• <b>Buttons per row:</b> <code>${getEngineCols()}</code>\n` +
+        `• <b>Maintenance:</b> ${isMaint ? "ON 🔴" : "OFF 🟢"}\n\n` +
+        `👇 Use buttons below for full hidden control:`,
+      {
+        reply_markup: {
+          inline_keyboard: [
+            [
+              mkBtn(botKey, "⚙️ Set / Enable Engines", "primary", null, { callback_data: "own_open_seteng" }),
+              mkBtn(botKey, "➖ Remove Engines", "danger", null, { callback_data: "own_open_remeng" })
+            ],
+            [
+              mkBtn(botKey, "🎨 Engine Layout & Color", "success", null, { callback_data: "admin_engine_layout" })
+            ],
+            [
+              mkBtn(botKey, "📊 Stats (7 Days)", "primary", BTN_ICONS.stock, { callback_data: "admin_stats" }),
+              mkBtn(botKey, "💾 Backup DB (.json)", "success", null, { callback_data: "admin_backup_db" })
+            ],
+            [
+              mkBtn(botKey, isMaint ? "🛠 Maint: ON" : "🟢 Maint: OFF", isMaint ? "danger" : "success", null, { callback_data: "admin_toggle_maint" }),
+              mkBtn(botKey, "📋 Open Admin Panel", "primary", null, { callback_data: "own_open_adminpanel" })
+            ],
+            [mkBtn(botKey, "❌ Close", "danger", BTN_ICONS.cancel, { callback_data: "close_msg" })]
+          ]
+        }
+      }
+    );
+  });
+
+  bot.action("own_open_seteng", async (ctx) => {
+    if (!isOwner(ctx.from.id)) return ctx.answerCbQuery();
+    await ctx.answerCbQuery();
+    const current = getEnabledEngines();
+    setProp(`owner_tmp_eng_${botKey}_${ctx.from.id}`, [...current]);
+    await ctx.replyWithHTML(
+      `🔐 <b>OWNER ENGINE CONTROL (@${ctx.botInfo.username} — SET MODE)</b>\n\n` +
+        `Tap engines to toggle (✅ Active / ❌ Hidden), then press <b>✅ Save & Confirm</b>:\n\n` +
+        `Current active: <code>${current.join(", ")}</code>`,
+      { reply_markup: buildOwnerEngineKeyboard(current, "set") }
+    );
+  });
+
+  bot.action("own_open_remeng", async (ctx) => {
+    if (!isOwner(ctx.from.id)) return ctx.answerCbQuery();
+    await ctx.answerCbQuery();
+    const current = getEnabledEngines();
+    setProp(`owner_tmp_eng_${botKey}_${ctx.from.id}`, [...current]);
+    await ctx.replyWithHTML(
+      `🔐 <b>OWNER ENGINE CONTROL (@${ctx.botInfo.username} — REMOVE MODE)</b>\n\n` +
+        `Tap engines to toggle (✅ Active / ❌ Hidden), then press <b>✅ Save & Confirm</b>:\n\n` +
+        `Current active: <code>${current.join(", ")}</code>`,
+      { reply_markup: buildOwnerEngineKeyboard(current, "rem") }
+    );
+  });
+
+  bot.action("own_open_adminpanel", async (ctx) => {
+    if (!isOwner(ctx.from.id)) return ctx.answerCbQuery();
+    await ctx.answerCbQuery();
+    await sendAdminPanel(ctx);
+  });
 
   bot.command(["setengine", "removeengine"], async (ctx) => {
     if (!isOwner(ctx.from.id)) return;
@@ -1535,18 +1780,19 @@ function setupBotInstance(token, botKey) {
     );
   });
 
-  // ---------- PURCHASE FLOW ----------
+  // ---------- PURCHASE FLOW (USES CUSTOM ORDER, COLUMNS & COLORS) ----------
   bot.hears(["🛒 Purchase Product", "Purchase Product"], async (ctx) => {
     clearUserState(ctx.from.id);
-    const enabled = getEnabledEngines();
-    if (enabled.length === 1) return showSelectGameMenu(ctx, enabled[0]);
+    const ordered = getEngineOrder();
+    if (ordered.length === 1) return showSelectGameMenu(ctx, ordered[0]);
+    const cols = getEngineCols();
     const kb = [];
-    for (let i = 0; i < enabled.length; i += 2) {
-      const rowIndex = Math.floor(i / 2);
-      const rowColor = rowIndex < 2 ? "primary" : "success";
+    for (let i = 0; i < ordered.length; i += cols) {
+      const rowIndex = Math.floor(i / cols);
       const row = [];
-      for (const eng of enabled.slice(i, i + 2)) {
-        row.push(mkBtn(botKey, ENGINE_META[eng].label, rowColor, ENGINE_META[eng].icon_id));
+      for (const eng of ordered.slice(i, i + cols)) {
+        const style = getEngineColor(eng, rowIndex);
+        row.push(mkBtn(botKey, ENGINE_META[eng].label, style, ENGINE_META[eng].icon_id));
       }
       kb.push(row);
     }
@@ -1592,19 +1838,20 @@ function setupBotInstance(token, botKey) {
   // ---------- PRICES MENU ----------
   async function sendAllEnginesPriceList(ctx) {
     const uid = String(ctx.from.id);
-    for (const eng of getEnabledEngines()) {
+    for (const eng of getEngineOrder()) {
       await ctx.replyWithHTML(buildPriceListText(uid, eng));
     }
   }
 
   bot.hears(["💰 Prices", "Prices"], async (ctx) => {
-    const enabled = getEnabledEngines();
-    if (enabled.length === 1) return ctx.replyWithHTML(buildPriceListText(String(ctx.from.id), enabled[0]));
+    const ordered = getEngineOrder();
+    if (ordered.length === 1) return ctx.replyWithHTML(buildPriceListText(String(ctx.from.id), ordered[0]));
     const rows = [[mkBtn(botKey, "📋 All Engines Price List", "success", BTN_ICONS.prices, { callback_data: "price_all_engines" })]];
-    for (let i = 0; i < enabled.length; i += 2) {
+    const cols = getEngineCols();
+    for (let i = 0; i < ordered.length; i += cols) {
       rows.push(
-        enabled.slice(i, i + 2).map((eng) =>
-          mkBtn(botKey, ENGINE_META[eng].short, ENGINE_META[eng].priceStyle, ENGINE_META[eng].icon_id, { callback_data: `price_eng_${eng}` })
+        ordered.slice(i, i + cols).map((eng) =>
+          mkBtn(botKey, ENGINE_META[eng].short, getEngineColor(eng, Math.floor(i / cols)), ENGINE_META[eng].icon_id, { callback_data: `price_eng_${eng}` })
         )
       );
     }
@@ -1826,7 +2073,6 @@ function setupBotInstance(token, botKey) {
     const newBal = bal - total;
     setBalance(uid, newBal);
 
-    // Record Stats & Top Buyer data
     recordDailyStat("keys_sold", qty);
     recordDailyStat("revenue", total);
     recordUserPurchaseStats(uid, qty, total);
@@ -1904,7 +2150,7 @@ function setupBotInstance(token, botKey) {
     return startAddResellerFlow(ctx, args.slice(1).map(String));
   });
 
-  // ---------- /adminPanel (ALL ADMIN BUTTONS + NEW FEATURES, NO /SETENGINE) ----------
+  // ---------- /adminPanel (ALL ADMIN BUTTONS + ENGINE LAYOUT & COLOR) ----------
   bot.command(["adminLogin", "adminlogin", "login", "setting"], async (ctx) => {
     if (isAdmin(ctx.from.id)) {
       return ctx.replyWithHTML(`🟢 <b>Admin Login Successful!</b>\n👤 <b>Admin ID:</b> <code>${ctx.from.id}</code>\n\n👉 Open panel using /adminPanel`);
@@ -1919,7 +2165,6 @@ function setupBotInstance(token, botKey) {
     const showTopBtn = Boolean(getProp("show_top_buyers_btn", false));
     const rows = [];
 
-    // 1. Engine Stock Upload Buttons (2-2 alternating Blue / Green)
     for (let i = 0; i < enabled.length; i += 2) {
       const rowIndex = Math.floor(i / 2);
       const rowColor = rowIndex % 2 === 0 ? "primary" : "success";
@@ -1930,19 +2175,21 @@ function setupBotInstance(token, botKey) {
       );
     }
 
-    // 2. Stock & Prices
     rows.push([
       mkBtn(botKey, "📊 View Stock", "success", BTN_ICONS.stock, { callback_data: "open_stock_menu" }),
       mkBtn(botKey, "💲 Set User Price", "primary", BTN_ICONS.prices, { callback_data: "manage_prices_menu" })
     ]);
 
-    // 3. Files & Welcome
+    // NEW: Engine Layout & Color manager button
+    rows.push([
+      mkBtn(botKey, "🎨 Engine Layout & Color", "primary", null, { callback_data: "admin_engine_layout" })
+    ]);
+
     rows.push([
       mkBtn(botKey, "📂 Set APK / File", "primary", null, { callback_data: "admin_set_file_menu" }),
       mkBtn(botKey, "📝 Set Welcome Msg", "success", null, { callback_data: "admin_set_welcome" })
     ]);
 
-    // 4. Reseller Management
     rows.push([
       mkBtn(botKey, "➕ Add Reseller", "primary", BTN_ICONS.confirm, { callback_data: "admin_add_reseller" }),
       mkBtn(botKey, "🚫 Remove Reseller", "danger", BTN_ICONS.cancel, { callback_data: "admin_rem_reseller" })
@@ -1951,13 +2198,11 @@ function setupBotInstance(token, botKey) {
       mkBtn(botKey, "💼 View Resellers / Team", "success", BTN_ICONS.confirm, { callback_data: "admin_view_resellers" })
     ]);
 
-    // 5. Balance Management
     rows.push([
       mkBtn(botKey, "➕ Add Balance", "success", BTN_ICONS.balance, { callback_data: "admin_add_balance" }),
       mkBtn(botKey, "➖ Remove Balance", "danger", BTN_ICONS.cancel, { callback_data: "admin_rem_balance" })
     ]);
 
-    // 6. Stats, Deposits, Top Buyers & Backup
     rows.push([
       mkBtn(botKey, "📊 Stats (7 Days)", "primary", BTN_ICONS.stock, { callback_data: "admin_stats" }),
       mkBtn(botKey, "💰 Total Deposits", "success", BTN_ICONS.balance, { callback_data: "admin_total_deposits" })
@@ -1971,13 +2216,11 @@ function setupBotInstance(token, botKey) {
       mkBtn(botKey, isMaint ? "🛠 Maint: ON" : "🟢 Maint: OFF", isMaint ? "danger" : "success", null, { callback_data: "admin_toggle_maint" })
     ]);
 
-    // 7. Coupons
     rows.push([
       mkBtn(botKey, "🎟 Add Coupon", "primary", null, { callback_data: "admin_add_coupon" }),
       mkBtn(botKey, "📋 View Coupons", "success", null, { callback_data: "admin_view_coupons" })
     ]);
 
-    // 8. Fake Keys & Fake Price Testing
     rows.push([
       mkBtn(botKey, "🧪 Add Fake Keys", "primary", null, { callback_data: "admin_fake_keys_add" }),
       mkBtn(botKey, "🧹 Remove Fake Keys", "danger", null, { callback_data: "admin_fake_keys_rem" })
@@ -1987,7 +2230,6 @@ function setupBotInstance(token, botKey) {
       mkBtn(botKey, "🔄 Reset Fake Price", "danger", null, { callback_data: "admin_fake_price_reset" })
     ]);
 
-    // 9. Logs & API
     rows.push([
       mkBtn(botKey, "📢 Private Log Channel", "primary", null, { callback_data: "admin_set_log" }),
       mkBtn(botKey, "📣 Public User Log", "success", null, { callback_data: "admin_set_user_log" })
@@ -1996,7 +2238,6 @@ function setupBotInstance(token, botKey) {
       mkBtn(botKey, "🔑 Set FamAPI Key", "primary", BTN_ICONS.balance, { callback_data: "admin_set_famapi" })
     ]);
 
-    // 10. Messaging (Broadcast + Single User ID)
     rows.push([
       mkBtn(botKey, "📢 Broadcast All", "danger", BTN_ICONS.purchase, { callback_data: "admin_broadcast" }),
       mkBtn(botKey, "✉️ Msg One UserID", "primary", null, { callback_data: "admin_msg_one" })
@@ -2013,6 +2254,7 @@ function setupBotInstance(token, botKey) {
         `🏆 <b>Top Buyers Btn:</b> ${showTopBtn ? "ON" : "OFF"}\n` +
         `⚙️ <b>Mode:</b> ${enabled.length === 1 ? "Single Engine (" + APP_NAMES[enabled[0]] + ")" : "Multi Engine (" + enabled.length + ")"}\n\n` +
         `<b>Quick Admin Commands:</b>\n` +
+        `• Menu Layout: <code>/enginelayout</code>\n` +
         `• Stats & Deposits: <code>/stats</code> | <code>/totaldeposits</code> | <code>/topbuyer</code>\n` +
         `• Backup & Maint: <code>/backup</code> | <code>/maintenance</code> | <code>/toggletopbuyer</code>\n` +
         `• Coupons: <code>/addcoupon CODE AMT bonus</code> | <code>/delcoupon</code> | <code>/coupons</code>\n` +
@@ -2070,10 +2312,12 @@ function setupBotInstance(token, botKey) {
     const enabled = getEnabledEngines();
     if (enabled.length === 1) return ctx.replyWithHTML(buildEngineStockText(enabled[0], isAdmin(ctx.from.id)));
     const rows = [[mkBtn(botKey, "📊 All Engines Stock", "success", BTN_ICONS.stock, { callback_data: "view_all_stock" })]];
-    for (let i = 0; i < enabled.length; i += 2) {
+    const ordered = getEngineOrder();
+    const cols = getEngineCols();
+    for (let i = 0; i < ordered.length; i += cols) {
       rows.push(
-        enabled.slice(i, i + 2).map((eng) =>
-          mkBtn(botKey, ENGINE_META[eng].short, ENGINE_META[eng].priceStyle, ENGINE_META[eng].icon_id, { callback_data: `check_stk_${eng}` })
+        ordered.slice(i, i + cols).map((eng) =>
+          mkBtn(botKey, ENGINE_META[eng].short, getEngineColor(eng, Math.floor(i / cols)), ENGINE_META[eng].icon_id, { callback_data: `check_stk_${eng}` })
         )
       );
     }
@@ -2083,7 +2327,7 @@ function setupBotInstance(token, botKey) {
   async function showAllStock(ctx) {
     const adminFlag = isAdmin(ctx.from.id);
     let msg = `📊 <b>ALL ENGINE STOCK</b>\n━━━━━━━━━━━━━━━━━━\n\n`;
-    for (const eng of getEnabledEngines()) {
+    for (const eng of getEngineOrder()) {
       msg += `<b>${ENGINE_META[eng].title}</b>\n`;
       for (const k of ENGINE_KEYS[eng]) {
         const count = getStockArr(k, adminFlag).length;
