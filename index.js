@@ -32,6 +32,7 @@ const START_NOTIFY_ADMIN_ID = process.env.START_NOTIFY_ADMIN_ID
   : null;
 
 const STORE_NAME = process.env.STORE_NAME || "Our Store";
+const REXO_API_URL = process.env.REXO_API_URL || "https://qtm-bolt.sbs/api/v1.php";
 
 // ---------- 3 WELCOME SAMPLES (HTML) ----------
 const WELCOME_STYLE_1 =
@@ -93,6 +94,28 @@ function getLast7DateKeys() {
     keys.push(getISTDateKey(dt));
   }
   return keys;
+}
+
+// Parse coupon validity (e.g. 1d, 2d, 7d, 1y, 30, 0) -> timestamp ms or 0 (never)
+function parseCouponExpiry(raw) {
+  if (!raw) return 0;
+  const s = String(raw).trim().toLowerCase();
+  if (s === "0" || s === "never" || s === "life" || s === "lifetime") return 0;
+  const m = s.match(/^(\d+)([dmyh]?)$/);
+  if (!m) return 0;
+  const n = Number(m[1]);
+  const unit = m[2] || "d";
+  if (isNaN(n) || n <= 0) return 0;
+  let ms = n * 24 * 60 * 60 * 1000;
+  if (unit === "h") ms = n * 60 * 60 * 1000;
+  else if (unit === "m") ms = n * 30 * 24 * 60 * 60 * 1000;
+  else if (unit === "y") ms = n * 365 * 24 * 60 * 60 * 1000;
+  return Date.now() + ms;
+}
+
+function formatExpiry(ts) {
+  if (!ts || Number(ts) <= 0) return "Never";
+  return new Date(Number(ts)).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
 }
 
 // ---------- CUSTOM ANIMATED EMOJI ICONS ----------
@@ -200,6 +223,58 @@ const delProp = (key) => {
   delete db[key];
   deleteKeyFromDB(key);
 };
+
+// ---------- REXO OFFICIAL PANEL API (qtm-bolt.sbs/api/v1.php) ----------
+function getRexoApiKey() {
+  return getProp("REXO_API_KEY", process.env.REXO_API_KEY || "");
+}
+
+function isRexoApiSet() {
+  return Boolean(String(getRexoApiKey() || "").trim());
+}
+
+function getRexoGameId(gameType) {
+  const g = String(gameType || "").toLowerCase();
+  return getProp(`rexo_api_game_${g}`, g === "8bp" ? "REXO-8BP" : "REXO-CARROM");
+}
+
+async function callRexoAPI(payload) {
+  const apiKey = getRexoApiKey();
+  if (!apiKey) throw new Error("REXO_API_KEY set nahi hai.");
+
+  const resp = await fetch(REXO_API_URL, {
+    method: "POST",
+    headers: {
+      "X-API-Key": apiKey,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(payload)
+  });
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data.message || data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
+async function generateRexoKeyFromAPI(gameType, durationDays, qty = 1, orderNote = "") {
+  const gameId = getRexoGameId(gameType);
+  const res = await callRexoAPI({
+    action: "create_key",
+    game: gameId,
+    duration_days: Number(durationDays),
+    amount: Number(qty),
+    max_devices: 1,
+    note: orderNote || "Telegram Bot Order"
+  });
+
+  if (Array.isArray(res.keys) && res.keys.length > 0) return res.keys;
+  if (res.key) return [res.key];
+  if (res.data && Array.isArray(res.data.keys)) return res.data.keys;
+  if (res.data && res.data.key) return [res.data.key];
+  throw new Error(res.message || "API ne key return nahi ki.");
+}
 
 const getAdminList = () => {
   const list = getProp("admin_list", DEFAULT_ADMINS);
@@ -384,6 +459,53 @@ function buildTopBuyersText() {
   return text.trim();
 }
 
+// ---------- COUPON VALIDATION & DISCOUNT HELPER ----------
+function validateCoupon(codeRaw, uid) {
+  const code = String(codeRaw || "").trim().toUpperCase();
+  if (!code) return { ok: false, error: "Coupon code empty hai." };
+  const coupons = getProp("coupons", {}) || {};
+  const c = coupons[code];
+  if (!c) return { ok: false, error: "Invalid coupon code!" };
+  if (c.expires_at && Number(c.expires_at) > 0 && Date.now() > Number(c.expires_at)) {
+    return { ok: false, error: "Yeh coupon expire ho chuka hai!" };
+  }
+  const usedBy = Array.isArray(c.used_by) ? c.used_by.map(String) : [];
+  if (usedBy.includes(String(uid))) {
+    return { ok: false, error: "Aap yeh coupon pehle hi use kar chuke hain." };
+  }
+  if (Number(c.max_uses) > 0 && usedBy.length >= Number(c.max_uses)) {
+    return { ok: false, error: "Yeh coupon full (max users reached) ho chuka hai." };
+  }
+  return { ok: true, coupon: c, code };
+}
+
+function calcDiscountedTotal(subtotal, coupon) {
+  if (!coupon) return { discount: 0, finalTotal: subtotal };
+  let discount = 0;
+  const val = Number(coupon.value) || 0;
+  if (coupon.type === "percent") {
+    discount = Math.round((subtotal * val) / 100);
+  } else if (coupon.type === "flat") {
+    discount = Math.round(val);
+  }
+  discount = Math.max(0, Math.min(subtotal, discount));
+  return { discount, finalTotal: Math.max(0, subtotal - discount) };
+}
+
+function markCouponUsed(code, uid) {
+  if (!code) return;
+  const coupons = getProp("coupons", {}) || {};
+  const c = coupons[code];
+  if (!c) return;
+  const usedBy = Array.isArray(c.used_by) ? c.used_by.map(String) : [];
+  if (!usedBy.includes(String(uid))) {
+    usedBy.push(String(uid));
+    c.used_by = usedBy;
+    coupons[code] = c;
+    setProp("coupons", coupons);
+  }
+}
+
 // ---------- ALL 7 ENGINES CONFIG ----------
 const ALL_ENGINES = ["snake", "kos", "bolt", "aimai", "shinigami", "rexo", "kuro"];
 
@@ -513,12 +635,17 @@ function buildPriceListText(uid, engine) {
 }
 
 function buildEngineStockText(eng, forAdmin = false) {
+  const rexoUnlimited = eng === "rexo" && isRexoApiSet();
   let msg = `📊 <b>${ENGINE_META[eng].title.toUpperCase()} STOCK</b>\n━━━━━━━━━━━━━━━━━━\n\n`;
   for (const k of ENGINE_KEYS[eng]) {
-    const count = getStockArr(k, forAdmin).length;
-    const dot = count > 0 ? "🟢" : "🔴";
     const label = k.replace(`${eng}_`, "").replace("_", " ").toUpperCase() + "D";
-    msg += `${dot} ${label} ➜ <code>${count}</code>\n`;
+    if (rexoUnlimited) {
+      msg += `🟢 ${label} ➜ <code>♾ Unlimited</code>\n`;
+    } else {
+      const count = getStockArr(k, forAdmin).length;
+      const dot = count > 0 ? "🟢" : "🔴";
+      msg += `${dot} ${label} ➜ <code>${count}</code>\n`;
+    }
   }
   return msg.trim();
 }
@@ -706,14 +833,12 @@ function setupBotInstance(token, botKey) {
     const cols = getEngineCols();
     const rows = [];
 
-    // Row columns selector (1 / 2 / 3 buttons per row)
     rows.push([
       mkBtn(botKey, cols === 1 ? "✅ 1/Row" : "1/Row", cols === 1 ? "success" : "primary", null, { callback_data: "el_cols_1" }),
       mkBtn(botKey, cols === 2 ? "✅ 2/Row" : "2/Row", cols === 2 ? "success" : "primary", null, { callback_data: "el_cols_2" }),
       mkBtn(botKey, cols === 3 ? "✅ 3/Row" : "3/Row", cols === 3 ? "success" : "primary", null, { callback_data: "el_cols_3" })
     ]);
 
-    // Each enabled engine with Up / Down / Color cycle
     for (let i = 0; i < order.length; i++) {
       const eng = order[i];
       const rowIdx = Math.floor(i / cols);
@@ -828,7 +953,7 @@ function setupBotInstance(token, botKey) {
     return next();
   });
 
-  // ---------- MAIN REPLY KEYBOARD (CLEAN COLORS + OPTIONAL TOP BUYERS) ----------
+  // ---------- MAIN REPLY KEYBOARD ----------
   function getMainKeyboard() {
     const enabled = getEnabledEngines();
     const rows = [];
@@ -990,43 +1115,46 @@ function setupBotInstance(token, botKey) {
   });
 
   // ---------- COUPON REDEEM (/redeem CODE) ----------
-  bot.command(["redeem", "coupon"], async (ctx) => {
+  async function handleRedeemCoupon(ctx, rawCode) {
     const uid = String(ctx.from.id);
-    const code = (ctx.message.text.trim().split(/\s+/)[1] || "").toUpperCase();
-    if (!code) {
-      return ctx.replyWithHTML("🎟 Usage: <code>/redeem COUPONCODE</code>");
+    const check = validateCoupon(rawCode, uid);
+    if (!check.ok) {
+      return ctx.replyWithHTML(`❌ ${check.error}`);
     }
-    const coupons = getProp("coupons", {}) || {};
-    const c = coupons[code];
-    if (!c) {
-      return ctx.replyWithHTML("❌ Invalid coupon code!");
-    }
-    const usedBy = Array.isArray(c.used_by) ? c.used_by.map(String) : [];
-    if (usedBy.includes(uid)) {
-      return ctx.replyWithHTML("⚠️ Aap yeh coupon code pehle hi use kar chuke hain.");
-    }
-    if (c.max_uses > 0 && usedBy.length >= c.max_uses) {
-      return ctx.replyWithHTML("❌ Yeh coupon code expire / full ho chuka hai.");
-    }
+    const c = check.coupon;
     if (c.type === "bonus") {
       const bonusAmt = Number(c.value) || 0;
       const newBal = getBalance(uid) + bonusAmt;
       setBalance(uid, newBal);
-      usedBy.push(uid);
-      c.used_by = usedBy;
-      coupons[code] = c;
-      setProp("coupons", coupons);
+      markCouponUsed(check.code, uid);
       await notifyAdminAndLog(
-        `🎟 <b>COUPON REDEEMED (BONUS)</b>\n👤 User: <code>${uid}</code>\n🏷 Code: <code>${code}</code>\n💰 Bonus: <b>₹${bonusAmt}</b>`
+        `🎟 <b>COUPON REDEEMED (BONUS)</b>\n👤 User: <code>${uid}</code>\n🏷 Code: <code>${check.code}</code>\n💰 Bonus: <b>₹${bonusAmt}</b>`
       );
       return ctx.replyWithHTML(
         `🎉 <b>Coupon Applied!</b>\n💰 <b>₹${bonusAmt}</b> bonus wallet mein add ho gaya!\n💳 New Balance: <b>₹${newBal}</b>`
       );
-    } else {
-      return ctx.replyWithHTML(
-        `🎟 <b>Discount Coupon Ready!</b>\nCode: <code>${code}</code> (${c.value}${c.type === "percent" ? "%" : "₹"} OFF)\n\nIsse purchase checkout ke waqt use karein.`
-      );
     }
+    return ctx.replyWithHTML(
+      `🎟 <b>Discount Coupon Ready!</b>\n` +
+        `🏷 Code: <code>${check.code}</code> (${c.type === "percent" ? c.value + "% OFF" : "₹" + c.value + " OFF"})\n` +
+        `⏳ Valid till: <b>${formatExpiry(c.expires_at)}</b>\n\n` +
+        `<i>Koi bhi product buy karte waqt <b>🎟 Use Coupon for Discount</b> button dabakar ise lagayein! (Usage limit sirf successful buy par count hoga.)</i>`
+    );
+  }
+
+  bot.command(["redeem", "coupon"], async (ctx) => {
+    const code = (ctx.message.text.trim().split(/\s+/)[1] || "").toUpperCase();
+    if (!code) {
+      return ctx.replyWithHTML("🎟 Usage: <code>/redeem COUPONCODE</code>");
+    }
+    return handleRedeemCoupon(ctx, code);
+  });
+
+  // Inline button on Check Balance: "🎟 Use Coupon"
+  bot.action("bal_use_coupon", async (ctx) => {
+    await ctx.answerCbQuery();
+    setUserState(ctx.from.id, { action: "redeem_coupon_input" });
+    await ctx.replyWithHTML("🎟 Apna <b>Coupon Code</b> likh kar bhejein:");
   });
 
   // ---------- GET FILES / APK LIBRARY ----------
@@ -1251,6 +1379,7 @@ function setupBotInstance(token, botKey) {
       `🔐 <b>HIDDEN OWNER PANEL (@${ctx.botInfo.username})</b>\n━━━━━━━━━━━━━━━━━━\n\n` +
         `• <b>Owner ID:</b> <code>${OWNER_ID}</code>\n` +
         `• <b>Active Engines (${enabled.length}):</b> <code>${enabled.join(", ")}</code>\n` +
+        `• <b>Rexo API:</b> ${isRexoApiSet() ? "🟢 CONNECTED" : "🔴 NOT SET"}\n` +
         `• <b>Buttons per row:</b> <code>${getEngineCols()}</code>\n` +
         `• <b>Maintenance:</b> ${isMaint ? "ON 🔴" : "OFF 🟢"}\n\n` +
         `👇 Use buttons below for full hidden control:`,
@@ -1543,6 +1672,70 @@ function setupBotInstance(token, botKey) {
     }
   }
 
+  // ---------- REXO API ADMIN COMMANDS ----------
+  async function sendRexoApiStatus(ctx) {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    if (!isRexoApiSet()) {
+      return ctx.replyWithHTML(
+        `🔴 <b>Rexo API Not Connected!</b>\n\nSet karne ke liye <b>🦖 Set Rexo API</b> button dabayein ya bhejein:\n<code>/setrexoapi qntm_YOUR_KEY</code>`
+      );
+    }
+    try {
+      const res = await callRexoAPI({ action: "profile" });
+      const bal = res.balance ?? res.data?.balance ?? "N/A";
+      const role = res.role ?? res.data?.role ?? "Connected";
+      return ctx.replyWithHTML(
+        `🟢 <b>REXO OFFICIAL API CONNECTED!</b>\n━━━━━━━━━━━━━━━━━━\n` +
+          `• <b>Status:</b> Active & Working\n` +
+          `• <b>Role:</b> ${escapeHtml(role)}\n` +
+          `• <b>Panel Balance:</b> <code>${escapeHtml(bal)}</code>\n` +
+          `• <b>8BP Game ID:</b> <code>${escapeHtml(getRexoGameId("8bp"))}</code>\n` +
+          `• <b>Carrom Game ID:</b> <code>${escapeHtml(getRexoGameId("carrom"))}</code>\n` +
+          `• <b>Stock Mode:</b> <code>♾ Unlimited (Local first → API fallback)</code>`
+      );
+    } catch (err) {
+      return ctx.replyWithHTML(`❌ <b>Rexo API Error:</b> <code>${escapeHtml(err.message)}</code>`);
+    }
+  }
+
+  bot.command(["setrexoapi"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    const apiKey = (ctx.message.text.trim().split(/\s+/)[1] || "").trim();
+    if (!apiKey) {
+      setUserState(ctx.from.id, { action: "set_rexo_api" });
+      return ctx.replyWithHTML("🦖 Apni <b>Rexo Official Panel API Key (`qntm_...`)</b> send karein:\n<i>(Yeh permanently Neon DB mein safe rahegi)</i>");
+    }
+    setProp("REXO_API_KEY", apiKey);
+    await ctx.replyWithHTML("✅ <b>REXO API Key saved permanently!</b>\nChecking connection...");
+    return sendRexoApiStatus(ctx);
+  });
+
+  bot.command(["checkrexoapi", "rexoprofile", "rexobalance"], sendRexoApiStatus);
+
+  bot.command(["rexogames"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    try {
+      const res = await callRexoAPI({ action: "games" });
+      return ctx.replyWithHTML(`🎮 <b>REXO PANEL GAMES:</b>\n<pre>${escapeHtml(JSON.stringify(res, null, 2).slice(0, 3500))}</pre>`);
+    } catch (err) {
+      return ctx.replyWithHTML(`❌ <b>Rexo API Error:</b> <code>${escapeHtml(err.message)}</code>`);
+    }
+  });
+
+  bot.command(["setrexogame"], async (ctx) => {
+    if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
+    const parts = ctx.message.text.trim().split(/\s+/);
+    if (parts.length < 3) {
+      return ctx.replyWithHTML(
+        "⚠️ Usage:\n<code>/setrexogame 8bp EXACT_GAME_ID</code>\n<code>/setrexogame carrom EXACT_GAME_ID</code>"
+      );
+    }
+    const gType = parts[1].toLowerCase();
+    const gId = parts[2].trim();
+    setProp(`rexo_api_game_${gType}`, gId);
+    return ctx.replyWithHTML(`✅ <b>Rexo API Game ID Mapped:</b>\n${gType.toUpperCase()} ➜ <code>${gId}</code>`);
+  });
+
   // ---------- ADMIN COMMANDS ----------
   bot.command(["backup", "dbbackup"], async (ctx) => {
     if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
@@ -1582,32 +1775,43 @@ function setupBotInstance(token, botKey) {
     );
   });
 
+  // Updated /addcoupon: CODE VALUE TYPE(flat/percent/bonus) [MAX_USES] [EXPIRY: 1d/2d/7d/1y/0]
   bot.command(["addcoupon", "newcoupon"], async (ctx) => {
     if (!isAdmin(ctx.from.id)) return ctx.reply("❌ Only admin allowed.");
     const parts = ctx.message.text.trim().split(/\s+/);
     if (parts.length < 3) {
       return ctx.replyWithHTML(
         `🎟 <b>Add Coupon Usage:</b>\n\n` +
-          `• <code>/addcoupon CODE VALUE bonus [MAX_USES]</code> — Wallet bonus\n` +
-          `• <code>/addcoupon CODE VALUE percent [MAX_USES]</code> — % discount info\n\n` +
-          `Example: <code>/addcoupon DIWALI50 50 bonus 20</code>`
+          `<code>/addcoupon CODE VALUE TYPE [MAX_USES] [VALIDITY]</code>\n\n` +
+          `• <b>TYPE:</b> <code>flat</code> (₹ off), <code>percent</code> (% off), ya <code>bonus</code> (wallet add)\n` +
+          `• <b>MAX_USES:</b> <code>1</code>, <code>20</code>, ya <code>0</code> (unlimited)\n` +
+          `• <b>VALIDITY:</b> <code>1d</code>, <code>2d</code>, <code>7d</code>, <code>1y</code>, ya <code>0</code> (never)\n\n` +
+          `<b>Examples:</b>\n` +
+          `• <code>/addcoupon SAVE50 50 flat 20 7d</code>\n` +
+          `• <code>/addcoupon VIP10 10 percent 10 1y</code>\n` +
+          `• <code>/addcoupon GIFT20 20 bonus 1 2d</code>`
       );
     }
     const code = parts[1].toUpperCase();
     const val = Number(parts[2]);
     const type = (parts[3] || "bonus").toLowerCase();
     const maxUses = Number(parts[4] || 0);
+    const expiresAt = parseCouponExpiry(parts[5] || "0");
     if (isNaN(val) || val <= 0) return ctx.reply("❌ Invalid coupon value.");
+    if (!["flat", "percent", "bonus"].includes(type)) {
+      return ctx.reply("❌ Type sirf: flat, percent, ya bonus hona chahiye.");
+    }
 
     const coupons = getProp("coupons", {}) || {};
-    coupons[code] = { code, value: val, type, max_uses: maxUses, used_by: [] };
+    coupons[code] = { code, value: val, type, max_uses: maxUses, expires_at: expiresAt, used_by: [] };
     setProp("coupons", coupons);
     return ctx.replyWithHTML(
       `✅ <b>Coupon Created!</b>\n` +
         `🏷 Code: <code>${code}</code>\n` +
         `💰 Value: <b>${type === "percent" ? val + "%" : "₹" + val}</b> (${type})\n` +
-        `🔢 Max Uses: <b>${maxUses === 0 ? "Unlimited" : maxUses}</b>\n\n` +
-        `Users can redeem with: <code>/redeem ${code}</code>`
+        `👥 Max Users: <b>${maxUses === 0 ? "Unlimited" : maxUses}</b>\n` +
+        `⏳ Valid Till: <b>${formatExpiry(expiresAt)}</b>\n\n` +
+        `<i>${type === "bonus" ? "Redeem: /redeem " + code : "Apply during checkout for discount!"}</i>`
     );
   });
 
@@ -1631,7 +1835,8 @@ function setupBotInstance(token, botKey) {
     for (const k of keys) {
       const c = coupons[k];
       const used = Array.isArray(c.used_by) ? c.used_by.length : 0;
-      msg += `• <code>${c.code}</code> — ${c.type === "percent" ? c.value + "%" : "₹" + c.value} (${c.type}) | Used: ${used}/${c.max_uses || "∞"}\n`;
+      const exp = formatExpiry(c.expires_at);
+      msg += `• <code>${c.code}</code> — ${c.type === "percent" ? c.value + "%" : "₹" + c.value} (${c.type}) | Used: ${used}/${c.max_uses || "∞"} | Exp: ${exp}\n`;
     }
     return ctx.replyWithHTML(msg);
   });
@@ -1918,7 +2123,7 @@ function setupBotInstance(token, botKey) {
     await showSelectDurationMenu(ctx);
   });
 
-  // ---------- confirmPurchase: DIRECT INVOICE ----------
+  // ---------- confirmPurchase: DIRECT INVOICE (WITH UNLIMITED REXO STOCK & COUPON OPTION) ----------
   async function showConfirmPurchase(ctx) {
     const uid = String(ctx.from.id);
     const app = getProp(`${uid}_selected_app`);
@@ -1938,7 +2143,9 @@ function setupBotInstance(token, botKey) {
     const role = reseller ? "Reseller" : "User";
 
     const price = getPrice(uid, baseKey);
-    const stockCount = getStockArr(baseKey, isAdmin(ctx.from.id)).length;
+    const rexoUnlimited = app === "rexo" && isRexoApiSet();
+    const localStockCount = getStockArr(baseKey, isAdmin(ctx.from.id)).length;
+    const stockLabel = rexoUnlimited ? "♾ Unlimited" : String(localStockCount);
     const bal = getBalance(uid);
 
     if (price <= 0) {
@@ -1961,20 +2168,30 @@ function setupBotInstance(token, botKey) {
 
     if (reseller) {
       const keyboard = [];
-      const maxQty = Math.max(1, Math.min(stockCount || 1, 10));
+      const maxQty = rexoUnlimited ? 10 : Math.max(1, Math.min(localStockCount || 1, 10));
       for (let i = 1; i <= maxQty; i += 2) {
         const row = [mkBtn(botKey, `${i} Key${i > 1 ? "s" : ""}`, "primary")];
         if (i + 1 <= maxQty) row.push(mkBtn(botKey, `${i + 1} Keys`, "primary"));
         keyboard.push(row);
       }
-      if (stockCount > 10) keyboard.push([mkBtn(botKey, "📦 All Stock", "success", BTN_ICONS.stock)]);
+      if (!rexoUnlimited && localStockCount > 10) {
+        keyboard.push([mkBtn(botKey, "📦 All Stock", "success", BTN_ICONS.stock)]);
+      }
       keyboard.push([mkBtn(botKey, "❌ Cancel", "danger", BTN_ICONS.cancel)]);
 
-      setUserState(uid, { action: "reseller_select_qty", key: baseKey, price, stockCount, appName, game, duration });
+      setUserState(uid, {
+        action: "reseller_select_qty",
+        key: baseKey,
+        price,
+        stockCount: rexoUnlimited ? 99999 : localStockCount,
+        appName,
+        game,
+        duration
+      });
       return ctx.replyWithHTML(
         `🧾 <b>Confirm Purchase (Invoice)</b>\n━━━━━━━━━━━━━━━━━━\n` +
           `📦 Product: ${appName}\n🎮 Game: ${game.toUpperCase()}\n⏳ Duration: ${duration} Days\n` +
-          `💰 Price per key: <b>₹${price}</b>\n📊 Stock Available: ${stockCount}\n💳 Your Balance: ₹${bal}\n👤 Role: Reseller\n\nSelect quantity:`,
+          `💰 Price per key: <b>₹${price}</b>\n📊 Stock Available: ${stockLabel}\n💳 Your Balance: ₹${bal}\n👤 Role: Reseller\n\nSelect quantity:`,
         { reply_markup: { keyboard, resize_keyboard: true } }
       );
     } else {
@@ -1982,7 +2199,7 @@ function setupBotInstance(token, botKey) {
       return ctx.replyWithHTML(
         `🧾 <b>Confirm Purchase (Invoice)</b>\n━━━━━━━━━━━━━━━━━━\n` +
           `📦 Product: ${appName}\n🎮 Game: ${game.toUpperCase()}\n⏳ Duration: ${duration} Days\n` +
-          `💰 Price: <b>₹${price}</b>\n📊 Stock Available: ${stockCount}\n💳 Your Balance: ₹${bal}\n👤 Role: User\n\nDo you want to continue?`,
+          `💰 Price: <b>₹${price}</b>\n📊 Stock Available: ${stockLabel}\n💳 Your Balance: ₹${bal}\n👤 Role: User\n\nDo you want to continue?`,
         {
           reply_markup: {
             keyboard: [[mkBtn(botKey, "✅ Yes", "success", BTN_ICONS.confirm), mkBtn(botKey, "❌ No", "danger", BTN_ICONS.cancel)]],
@@ -1992,6 +2209,74 @@ function setupBotInstance(token, botKey) {
       );
     }
   }
+
+  // Final invoice message helper with inline "Use Coupon for Discount"
+  async function sendFinalInvoicePrompt(ctx, state) {
+    const uid = String(ctx.from.id);
+    const bal = getBalance(uid);
+    const subtotal = state.qty * state.price;
+    const coupon = state.coupon || null;
+    const { discount, finalTotal } = calcDiscountedTotal(subtotal, coupon);
+
+    state.action = "final_confirm_buy";
+    state.subtotal = subtotal;
+    state.discount = discount;
+    state.finalTotal = finalTotal;
+    setUserState(uid, state);
+
+    let msg =
+      `🧾 <b>FINAL ORDER INVOICE</b>\n━━━━━━━━━━━━━━━━━━\n` +
+      `📦 Product: ${state.appName}\n🎮 Game: ${state.game.toUpperCase()}\n⏳ Duration: ${state.duration} Days\n` +
+      `🔢 Quantity: <b>${state.qty} Key${state.qty > 1 ? "s" : ""}</b>\n` +
+      `💵 Subtotal: ₹${subtotal}\n`;
+
+    if (coupon && discount > 0) {
+      msg += `🎟 Coupon (<code>${coupon.code}</code>): <b>-₹${discount}</b> (${coupon.type === "percent" ? coupon.value + "%" : "Flat"})\n`;
+    }
+    msg +=
+      `💰 <b>Total Payable: ₹${finalTotal}</b>\n` +
+      `💳 Remaining Balance After Pay: ₹${bal - finalTotal}\n\n` +
+      `Tap <b>✅ Confirm Order</b> below:`;
+
+    await ctx.replyWithHTML(msg, {
+      reply_markup: {
+        keyboard: [[mkBtn(botKey, "✅ Confirm Order", "success", BTN_ICONS.confirm), mkBtn(botKey, "❌ Cancel", "danger", BTN_ICONS.cancel)]],
+        resize_keyboard: true
+      }
+    });
+
+    await ctx.replyWithHTML(
+      coupon
+        ? `✅ Coupon <code>${coupon.code}</code> applied (-₹${discount})!`
+        : `Have a promo code? Apply it before confirming:`,
+      {
+        reply_markup: {
+          inline_keyboard: [[
+            mkBtn(
+              botKey,
+              coupon ? "🔄 Change Coupon" : "🎟 Use Coupon for Discount",
+              "primary",
+              null,
+              { callback_data: "checkout_apply_coupon" }
+            )
+          ]]
+        }
+      }
+    );
+  }
+
+  bot.action("checkout_apply_coupon", async (ctx) => {
+    await ctx.answerCbQuery();
+    const uid = String(ctx.from.id);
+    const state = getUserState(uid);
+    if (!state || (state.action !== "final_confirm_buy" && state.action !== "user_yes_no")) {
+      return ctx.reply("⚠️ Pehle koi product select karein.");
+    }
+    state.prevAction = state.action;
+    state.action = "checkout_coupon_input";
+    setUserState(uid, state);
+    await ctx.replyWithHTML("🎟 Apna <b>Discount Coupon Code</b> likh kar bhejein (Cancel karne ke liye <code>cancel</code> likhein):");
+  });
 
   bot.hears(/^(?:🛒|⚡)?\s*(1|3|7|10|15|30|90)\s*Days?$/i, async (ctx) => {
     const days = ctx.message.text.replace(/[^0-9]/g, "");
@@ -2029,12 +2314,16 @@ function setupBotInstance(token, botKey) {
     await showConfirmPurchase(ctx);
   });
 
-  // ---------- COMPLETE PURCHASE & DELIVER ----------
-  async function completePurchase(ctx, key, qty) {
+  // ---------- COMPLETE PURCHASE & DELIVER (LOCAL FIRST → REXO API FALLBACK) ----------
+  async function completePurchase(ctx, key, qty, appliedCoupon = null) {
     const uid = String(ctx.from.id);
     const priceEach = getPrice(uid, key);
-    const total = priceEach * qty;
+    const subtotal = priceEach * qty;
+    const { discount, finalTotal } = calcDiscountedTotal(subtotal, appliedCoupon);
     const adminFlag = isAdmin(ctx.from.id);
+    const isRexo = key.startsWith("rexo_");
+    const rexoApiAvailable = isRexo && isRexoApiSet();
+
     const rawStock = getStockArr(key, true);
     const visibleStock = adminFlag ? rawStock : rawStock.filter((k) => !String(k).startsWith("TEST-"));
     const bal = getBalance(uid);
@@ -2048,11 +2337,11 @@ function setupBotInstance(token, botKey) {
       clearUserState(uid);
       return ctx.replyWithHTML("⚠️ Price is not set for this plan yet.", getMainKeyboard());
     }
-    if (bal < total) {
+    if (bal < finalTotal) {
       clearUserState(uid);
-      return ctx.replyWithHTML(`🔴 <b>Insufficient Balance!</b>\n💵 Total: <b>₹${total}</b>\n💰 Your Balance: <b>₹${bal}</b>`, getMainKeyboard());
+      return ctx.replyWithHTML(`🔴 <b>Insufficient Balance!</b>\n💵 Total: <b>₹${finalTotal}</b>\n💰 Your Balance: <b>₹${bal}</b>`, getMainKeyboard());
     }
-    if (visibleStock.length < qty) {
+    if (!rexoApiAvailable && visibleStock.length < qty) {
       clearUserState(uid);
       await notifyAdminAndLog(
         `🚨 <b>STOCK OUT ALERT (USER FAILED BUY)</b>\n━━━━━━━━━━━━━━━━━━\n` +
@@ -2062,6 +2351,7 @@ function setupBotInstance(token, botKey) {
       return ctx.replyWithHTML(`🔴 <b>Not enough stock!</b> Only <b>${visibleStock.length}</b> left.`, getMainKeyboard());
     }
 
+    // 1. Take from local stock first
     const delivered = [];
     const remaining = [];
     for (const k of rawStock) {
@@ -2069,46 +2359,88 @@ function setupBotInstance(token, botKey) {
       else remaining.push(k);
     }
 
+    // 2. If local stock wasn't enough and Rexo API is set, generate remaining keys from server API
+    let fromApiCount = 0;
+    const neededFromApi = qty - delivered.length;
+    if (neededFromApi > 0 && rexoApiAvailable) {
+      const [, rGame, rDays] = key.split("_");
+      try {
+        const apiKeys = await generateRexoKeyFromAPI(
+          rGame,
+          rDays,
+          neededFromApi,
+          `TG:${uid} | ${fullName}`
+        );
+        for (const ak of apiKeys) {
+          delivered.push(ak);
+          fromApiCount++;
+        }
+      } catch (apiErr) {
+        console.error(`[${botKey}] Rexo API generation failed:`, apiErr.message);
+        clearUserState(uid);
+        await notifyAdminAndLog(
+          `🚨 <b>REXO API ERROR (BUY FAILED)</b>\nPlan: <code>${key}</code>\nNeeded: ${neededFromApi}\nReason: <code>${escapeHtml(apiErr.message)}</code>`
+        );
+        return ctx.replyWithHTML(
+          `⚠️ <b>Server se key generate nahi ho paayi!</b>\nAdmin ko inform kar diya gaya hai — aapka balance nahi kata hai.`,
+          getMainKeyboard()
+        );
+      }
+    }
+
+    // Commit stock, balance & coupon usage ONLY AFTER keys are secured
     setProp(`${key}_stock`, remaining);
-    const newBal = bal - total;
+    const newBal = bal - finalTotal;
     setBalance(uid, newBal);
+    if (appliedCoupon && discount > 0) {
+      markCouponUsed(appliedCoupon.code, uid);
+    }
 
     recordDailyStat("keys_sold", qty);
-    recordDailyStat("revenue", total);
-    recordUserPurchaseStats(uid, qty, total);
+    recordDailyStat("revenue", finalTotal);
+    recordUserPurchaseStats(uid, qty, finalTotal);
 
     let hist = getProp(`${uid}_history`, []);
     if (!Array.isArray(hist)) hist = [];
-    hist.unshift({ item: `${key} x${qty}`, price: total, key: delivered.join(", "), date: dateStr });
+    hist.unshift({ item: `${key} x${qty}`, price: finalTotal, key: delivered.join(", "), date: dateStr });
     setProp(`${uid}_history`, hist.slice(0, 20));
 
     clearUserState(uid);
     const keysBlock = delivered.map((k) => `<code>${k}</code>`).join("\n");
 
-    await ctx.replyWithHTML(
+    let successMsg =
       `🟢 <b>Purchase Successful!</b>\n━━━━━━━━━━━━━━━━━━\n` +
-        `📦 <b>Plan:</b> <code>${key}</code>\n🔢 <b>Qty:</b> ${qty}\n💵 <b>Paid:</b> ₹${total}\n\n` +
-        `🔑 <b>Your Key${qty > 1 ? "s" : ""}:</b>\n${keysBlock}\n\n💰 Remaining Balance: <b>₹${newBal}</b>\n` +
-        `📂 APK File: /getfiles`,
-      getMainKeyboard()
-    );
+      `📦 <b>Plan:</b> <code>${key}</code>\n🔢 <b>Qty:</b> ${qty}\n`;
+    if (appliedCoupon && discount > 0) {
+      successMsg += `🎟 <b>Coupon (${appliedCoupon.code}):</b> -₹${discount}\n`;
+    }
+    successMsg +=
+      `💵 <b>Paid:</b> ₹${finalTotal}\n\n` +
+      `🔑 <b>Your Key${qty > 1 ? "s" : ""}:</b>\n${keysBlock}\n\n💰 Remaining Balance: <b>₹${newBal}</b>\n` +
+      `📂 APK File: /getfiles`;
+
+    await ctx.replyWithHTML(successMsg, getMainKeyboard());
 
     const leftCount = remaining.filter((k) => !String(k).startsWith("TEST-")).length;
     await notifyAdminAndLog(
       `🛒 <b>NEW KEY SOLD (BACKUP LOG)</b> (@${ctx.botInfo.username})\n━━━━━━━━━━━━━━━━━━\n` +
         `👤 <b>Name:</b> ${escapeHtml(fullName)}\n🔗 <b>Username:</b> ${username}\n🆔 <b>User ID:</b> <code>${uid}</code>\n👑 <b>Role:</b> ${role}\n\n` +
-        `📦 <b>Plan:</b> <code>${key}</code>\n🔢 <b>Qty:</b> ${qty}\n💰 <b>Total Paid:</b> ₹${total}\n💳 <b>User Bal Left:</b> ₹${newBal}\n` +
-        `📊 <b>Stock Left:</b> ${leftCount}\n\n🔑 <b>Delivered Key${qty > 1 ? "s" : ""}:</b>\n${keysBlock}\n\n🕒 ${dateStr}`
+        `📦 <b>Plan:</b> <code>${key}</code>\n🔢 <b>Qty:</b> ${qty} ${fromApiCount > 0 ? `(API: ${fromApiCount})` : "(Local)"}\n` +
+        `${appliedCoupon && discount > 0 ? `🎟 <b>Coupon:</b> <code>${appliedCoupon.code}</code> (-₹${discount})\n` : ""}` +
+        `💰 <b>Total Paid:</b> ₹${finalTotal}\n💳 <b>User Bal Left:</b> ₹${newBal}\n` +
+        `📊 <b>Stock Left:</b> ${rexoApiAvailable ? "♾ Unlimited" : leftCount}\n\n🔑 <b>Delivered Key${qty > 1 ? "s" : ""}:</b>\n${keysBlock}\n\n🕒 ${dateStr}`
     );
 
-    if (leftCount === 0) {
-      await notifyAdminAndLog(
-        `🚨 <b>STOCK ZERO ALERT!</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>Plan:</b> <code>${key}</code>\n❌ Stock khatam ho chuka hai! Turant refill karein.\n🕒 ${dateStr}`
-      );
-    } else if (leftCount <= 3) {
-      await notifyAdminAndLog(
-        `⚠️ <b>LOW STOCK ALERT!</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>Plan:</b> <code>${key}</code>\n📊 Sirf <b>${leftCount}</b> key${leftCount > 1 ? "s" : ""} bachi hain!\n🕒 ${dateStr}`
-      );
+    if (!rexoApiAvailable) {
+      if (leftCount === 0) {
+        await notifyAdminAndLog(
+          `🚨 <b>STOCK ZERO ALERT!</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>Plan:</b> <code>${key}</code>\n❌ Stock khatam ho chuka hai! Turant refill karein.\n🕒 ${dateStr}`
+        );
+      } else if (leftCount <= 3) {
+        await notifyAdminAndLog(
+          `⚠️ <b>LOW STOCK ALERT!</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>Plan:</b> <code>${key}</code>\n📊 Sirf <b>${leftCount}</b> key${leftCount > 1 ? "s" : ""} bachi hain!\n🕒 ${dateStr}`
+        );
+      }
     }
   }
 
@@ -2150,7 +2482,7 @@ function setupBotInstance(token, botKey) {
     return startAddResellerFlow(ctx, args.slice(1).map(String));
   });
 
-  // ---------- /adminPanel (ALL ADMIN BUTTONS + ENGINE LAYOUT & COLOR) ----------
+  // ---------- /adminPanel (ALL ADMIN BUTTONS + REXO API + COUPON) ----------
   bot.command(["adminLogin", "adminlogin", "login", "setting"], async (ctx) => {
     if (isAdmin(ctx.from.id)) {
       return ctx.replyWithHTML(`🟢 <b>Admin Login Successful!</b>\n👤 <b>Admin ID:</b> <code>${ctx.from.id}</code>\n\n👉 Open panel using /adminPanel`);
@@ -2180,9 +2512,14 @@ function setupBotInstance(token, botKey) {
       mkBtn(botKey, "💲 Set User Price", "primary", BTN_ICONS.prices, { callback_data: "manage_prices_menu" })
     ]);
 
-    // NEW: Engine Layout & Color manager button
     rows.push([
       mkBtn(botKey, "🎨 Engine Layout & Color", "primary", null, { callback_data: "admin_engine_layout" })
+    ]);
+
+    // NEW: Rexo API Set & Check Buttons
+    rows.push([
+      mkBtn(botKey, "🦖 Set Rexo API", "primary", null, { callback_data: "admin_set_rexoapi" }),
+      mkBtn(botKey, isRexoApiSet() ? "🟢 Check Rexo API" : "🔴 Check Rexo API", isRexoApiSet() ? "success" : "danger", null, { callback_data: "admin_check_rexoapi" })
     ]);
 
     rows.push([
@@ -2248,16 +2585,18 @@ function setupBotInstance(token, botKey) {
       `👋 <b>Hello ${escapeHtml(ctx.from.first_name)}</b>\n\n` +
         `Welcome to <b>Admin Panel</b> of @${ctx.botInfo.username}\n` +
         `🗄️ <b>DB:</b> PostgreSQL Connected\n` +
+        `🦖 <b>Rexo API:</b> ${isRexoApiSet() ? "🟢 CONNECTED (Unlimited Stock)" : "🔴 NOT SET (Local Stock)"}\n` +
         `📢 <b>Private Log:</b> <code>${currentLog}</code>\n` +
         `🎨 <b>Premium Emojis:</b> ${isEmojiActive(botKey) ? "ACTIVE (Auto)" : "NORMAL (Auto)"}\n` +
         `🛠 <b>Maintenance:</b> ${isMaint ? "ON 🔴" : "OFF 🟢"}\n` +
         `🏆 <b>Top Buyers Btn:</b> ${showTopBtn ? "ON" : "OFF"}\n` +
         `⚙️ <b>Mode:</b> ${enabled.length === 1 ? "Single Engine (" + APP_NAMES[enabled[0]] + ")" : "Multi Engine (" + enabled.length + ")"}\n\n` +
         `<b>Quick Admin Commands:</b>\n` +
+        `• Rexo API: <code>/setrexoapi KEY</code> | <code>/checkrexoapi</code> | <code>/rexogames</code> | <code>/setrexogame</code>\n` +
         `• Menu Layout: <code>/enginelayout</code>\n` +
         `• Stats & Deposits: <code>/stats</code> | <code>/totaldeposits</code> | <code>/topbuyer</code>\n` +
         `• Backup & Maint: <code>/backup</code> | <code>/maintenance</code> | <code>/toggletopbuyer</code>\n` +
-        `• Coupons: <code>/addcoupon CODE AMT bonus</code> | <code>/delcoupon</code> | <code>/coupons</code>\n` +
+        `• Coupons: <code>/addcoupon CODE VAL flat/percent/bonus MAX DAYS</code> | <code>/delcoupon</code>\n` +
         `• Add/Rem Bal: <code>/addbalance ID AMT</code> | <code>/removebalance ID AMT</code>\n` +
         `• Resellers: <code>/addreseller ID</code> | <code>/removereseller ID</code> | <code>/teamlist</code>\n` +
         `• Fake Keys: <code>/fake all</code> | <code>/unfake all</code>\n` +
@@ -2328,12 +2667,17 @@ function setupBotInstance(token, botKey) {
     const adminFlag = isAdmin(ctx.from.id);
     let msg = `📊 <b>ALL ENGINE STOCK</b>\n━━━━━━━━━━━━━━━━━━\n\n`;
     for (const eng of getEngineOrder()) {
+      const rexoUnlimited = eng === "rexo" && isRexoApiSet();
       msg += `<b>${ENGINE_META[eng].title}</b>\n`;
       for (const k of ENGINE_KEYS[eng]) {
-        const count = getStockArr(k, adminFlag).length;
-        const dot = count > 0 ? "🟢" : "🔴";
         const label = k.replace(`${eng}_`, "").replace("_", " ").toUpperCase() + "D";
-        msg += `${dot} ${label} ➜ <code>${count}</code>\n`;
+        if (rexoUnlimited) {
+          msg += `🟢 ${label} ➜ <code>♾ Unlimited</code>\n`;
+        } else {
+          const count = getStockArr(k, adminFlag).length;
+          const dot = count > 0 ? "🟢" : "🔴";
+          msg += `${dot} ${label} ➜ <code>${count}</code>\n`;
+        }
       }
       msg += "\n";
     }
@@ -2409,11 +2753,16 @@ function setupBotInstance(token, botKey) {
     await ctx.reply("Send keys (one key per line):\n\nExample:\nKEY123\nKEY456\nKEY789");
   });
 
-  // ---------- BALANCE & HISTORY ----------
+  // ---------- BALANCE (WITH INLINE USE COUPON BUTTON) & HISTORY ----------
   bot.hears(["💳 Check Balance", "Check Balance"], (ctx) => {
     const uid = String(ctx.from.id);
     ctx.replyWithHTML(
-      `💳 <b>Balance Info</b>\n🆔 ID: <code>${uid}</code>\n👑 Role: ${isReseller(uid) ? "Reseller" : "User"}\n💰 Balance: <b>₹${getBalance(uid)}</b>`
+      `💳 <b>Balance Info</b>\n🆔 ID: <code>${uid}</code>\n👑 Role: ${isReseller(uid) ? "Reseller" : "User"}\n💰 Balance: <b>₹${getBalance(uid)}</b>`,
+      {
+        reply_markup: {
+          inline_keyboard: [[mkBtn(botKey, "🎟 Use Coupon", "success", null, { callback_data: "bal_use_coupon" })]]
+        }
+      }
     );
   });
 
@@ -2428,6 +2777,11 @@ function setupBotInstance(token, botKey) {
   bot.action("admin_set_welcome", async (ctx) => {
     await ctx.answerCbQuery();
     await promptSetWelcome(ctx);
+  });
+
+  bot.action("admin_check_rexoapi", async (ctx) => {
+    await ctx.answerCbQuery("Checking Rexo API...");
+    await sendRexoApiStatus(ctx);
   });
 
   bot.action("admin_view_resellers", async (ctx) => {
@@ -2493,7 +2847,7 @@ function setupBotInstance(token, botKey) {
     for (const k of keys) {
       const c = coupons[k];
       const used = Array.isArray(c.used_by) ? c.used_by.length : 0;
-      msg += `• <code>${c.code}</code> — ${c.type === "percent" ? c.value + "%" : "₹" + c.value} (${c.type}) | Used: ${used}/${c.max_uses || "∞"}\n`;
+      msg += `• <code>${c.code}</code> — ${c.type === "percent" ? c.value + "%" : "₹" + c.value} (${c.type}) | Used: ${used}/${c.max_uses || "∞"} | Exp: ${formatExpiry(c.expires_at)}\n`;
     }
     await ctx.replyWithHTML(msg);
   });
@@ -2537,7 +2891,16 @@ function setupBotInstance(token, botKey) {
       await ctx.replyWithHTML(msg);
     });
 
-  simpleAction("admin_add_coupon", "admin_add_coupon_input", "🎟 Coupon add karne ke liye bhejein:\n<code>CODE VALUE bonus MAX_USES</code>\n\nExample: <code>DIWALI50 50 bonus 20</code>");
+  simpleAction("admin_set_rexoapi", "set_rexo_api", "🦖 Apni <b>Rexo Official Panel API Key (`qntm_...`)</b> paste karke bhejein:\n<i>(Yeh permanently Neon DB mein save rahegi)</i>");
+  simpleAction(
+    "admin_add_coupon",
+    "admin_add_coupon_input",
+    `🎟 Coupon add karne ke liye bhejein:\n<code>CODE VALUE TYPE MAX_USES VALIDITY</code>\n\n` +
+      `• <b>TYPE:</b> <code>flat</code>, <code>percent</code>, ya <code>bonus</code>\n` +
+      `• <b>MAX_USES:</b> <code>1</code>, <code>20</code>, ya <code>0</code> (unlimited)\n` +
+      `• <b>VALIDITY:</b> <code>1d</code>, <code>2d</code>, <code>7d</code>, <code>1y</code>, ya <code>0</code>\n\n` +
+      `Example: <code>SAVE50 50 flat 20 7d</code>`
+  );
   simpleAction("admin_add_reseller", "add_reseller_ids", "➕ Reseller banne wale <b>User IDs</b> space dekar bhejein (Example: <code>123456 789012</code>):");
   simpleAction("admin_rem_reseller", "rem_reseller", "🚫 Hatane ke liye Reseller <b>User ID</b> bhejein:");
   simpleAction("admin_add_balance", "admin_add_bal_input", "➕ Balance add karne ke liye bhejein:\n<code>USERID AMOUNT</code>\n\nExample: <code>123456789 500</code>");
@@ -2555,6 +2918,28 @@ function setupBotInstance(token, botKey) {
     if (!state) return;
     const txt = ctx.message.text.trim();
 
+    if (state.action === "redeem_coupon_input") {
+      clearUserState(uid);
+      return handleRedeemCoupon(ctx, txt);
+    }
+
+    if (state.action === "checkout_coupon_input") {
+      if (txt.toLowerCase() === "cancel") {
+        state.action = state.prevAction || "final_confirm_buy";
+        setUserState(uid, state);
+        return sendFinalInvoicePrompt(ctx, state);
+      }
+      const check = validateCoupon(txt, uid);
+      if (!check.ok) {
+        return ctx.replyWithHTML(`❌ ${check.error}\nDobara valid code bhejein ya <code>cancel</code> likhein:`);
+      }
+      if (check.coupon.type === "bonus") {
+        return ctx.replyWithHTML(`ℹ️ Yeh wallet bonus coupon hai — ise <b>Check Balance → Use Coupon</b> se ya <code>/redeem ${check.code}</code> se redeem karein.`);
+      }
+      state.coupon = check.coupon;
+      return sendFinalInvoicePrompt(ctx, state);
+    }
+
     if (state.action === "awaiting_deposit_amount") {
       const amount = parseFloat(txt);
       if (isNaN(amount) || amount < 1) {
@@ -2568,23 +2953,18 @@ function setupBotInstance(token, botKey) {
 
     if (state.action === "user_yes_no" && (txt === "✅ Yes" || txt === "Yes")) {
       const bal = getBalance(uid);
+      const isRexoUnlimited = state.key.startsWith("rexo_") && isRexoApiSet();
       const stockCount = getStockArr(state.key, isAdmin(ctx.from.id)).length;
       if (bal < state.price) {
         clearUserState(uid);
         return ctx.replyWithHTML(`🔴 <b>Insufficient Balance!</b>\n💵 Price: <b>₹${state.price}</b>\n💰 Balance: <b>₹${bal}</b>`, getMainKeyboard());
       }
-      if (stockCount <= 0) {
+      if (!isRexoUnlimited && stockCount <= 0) {
         clearUserState(uid);
         await notifyAdminAndLog(`🚨 <b>STOCK OUT ALERT</b>\n📦 Product: ${state.appName} (${state.game.toUpperCase()} - ${state.duration} Days)\n👤 User: <code>${uid}</code>`);
         return ctx.replyWithHTML(`🔴 <b>Out of Stock!</b>\n📦 Product: ${state.appName} (${state.game.toUpperCase()} - ${state.duration} Days)`, getMainKeyboard());
       }
-      setUserState(uid, { action: "final_confirm_buy", key: state.key, qty: 1 });
-      return ctx.replyWithHTML(
-        `🧾 <b>FINAL ORDER INVOICE</b>\n━━━━━━━━━━━━━━━━━━\n` +
-          `📦 Product: ${state.appName}\n🎮 Game: ${state.game.toUpperCase()}\n⏳ Duration: ${state.duration} Days\n` +
-          `🔢 Quantity: <b>1 Key</b>\n💰 <b>Total Payable: ₹${state.price}</b>\n💳 Remaining Balance After Pay: ₹${bal - state.price}\n\nTap <b>✅ Confirm Order</b>:`,
-        { reply_markup: { keyboard: [[mkBtn(botKey, "✅ Confirm Order", "success", BTN_ICONS.confirm), mkBtn(botKey, "❌ Cancel", "danger", BTN_ICONS.cancel)]], resize_keyboard: true } }
-      );
+      return sendFinalInvoicePrompt(ctx, state);
     }
 
     if (state.action === "reseller_select_qty") {
@@ -2601,36 +2981,45 @@ function setupBotInstance(token, botKey) {
         clearUserState(uid);
         return ctx.replyWithHTML(`🔴 <b>Insufficient Balance!</b>\n💵 Total: <b>₹${total}</b>\n💰 Your Balance: <b>₹${bal}</b>`, getMainKeyboard());
       }
-      setUserState(uid, { action: "final_confirm_buy", key: state.key, qty });
-      return ctx.replyWithHTML(
-        `🧾 <b>FINAL RESELLER INVOICE</b>\n━━━━━━━━━━━━━━━━━━\n` +
-          `📦 Product: ${state.appName}\n🎮 Game: ${state.game.toUpperCase()}\n⏳ Duration: ${state.duration} Days\n` +
-          `🔢 Quantity: <b>${qty} Key${qty > 1 ? "s" : ""}</b>\n💵 Rate: ₹${state.price}/key\n💰 <b>Total Payable: ₹${total}</b>\n` +
-          `💳 Remaining Balance After Pay: ₹${bal - total}\n\nTap <b>✅ Confirm Order</b>:`,
-        { reply_markup: { keyboard: [[mkBtn(botKey, "✅ Confirm Order", "success", BTN_ICONS.confirm), mkBtn(botKey, "❌ Cancel", "danger", BTN_ICONS.cancel)]], resize_keyboard: true } }
-      );
+      state.qty = qty;
+      return sendFinalInvoicePrompt(ctx, state);
     }
 
     if (state.action === "final_confirm_buy" && (txt === "✅ Confirm Order" || txt === "Confirm Order" || txt === "✅ Confirm")) {
-      return completePurchase(ctx, state.key, state.qty);
+      return completePurchase(ctx, state.key, state.qty, state.coupon || null);
     }
 
     if (!isAdmin(ctx.from.id)) return;
 
+    if (state.action === "set_rexo_api") {
+      setProp("REXO_API_KEY", txt);
+      clearUserState(uid);
+      await ctx.replyWithHTML("✅ <b>REXO API Key saved permanently!</b>\nChecking connection...");
+      return sendRexoApiStatus(ctx);
+    }
+
     if (state.action === "admin_add_coupon_input") {
       const parts = txt.split(/\s+/);
-      if (parts.length < 2) return ctx.replyWithHTML("⚠️ Format: <code>CODE VALUE bonus MAX_USES</code>");
+      if (parts.length < 2) return ctx.replyWithHTML("⚠️ Format: <code>CODE VALUE TYPE MAX_USES VALIDITY</code>");
       const code = parts[0].toUpperCase();
       const val = Number(parts[1]);
       const type = (parts[2] || "bonus").toLowerCase();
       const maxUses = Number(parts[3] || 0);
+      const expiresAt = parseCouponExpiry(parts[4] || "0");
       if (isNaN(val) || val <= 0) return ctx.reply("❌ Invalid value.");
+      if (!["flat", "percent", "bonus"].includes(type)) {
+        return ctx.reply("❌ Type sirf: flat, percent, ya bonus hona chahiye.");
+      }
       const coupons = getProp("coupons", {}) || {};
-      coupons[code] = { code, value: val, type, max_uses: maxUses, used_by: [] };
+      coupons[code] = { code, value: val, type, max_uses: maxUses, expires_at: expiresAt, used_by: [] };
       setProp("coupons", coupons);
       clearUserState(uid);
       return ctx.replyWithHTML(
-        `✅ <b>Coupon Created!</b>\n🏷 Code: <code>${code}</code>\n💰 Value: <b>${type === "percent" ? val + "%" : "₹" + val}</b> (${type})\n🔢 Max Uses: <b>${maxUses === 0 ? "Unlimited" : maxUses}</b>`
+        `✅ <b>Coupon Created!</b>\n` +
+          `🏷 Code: <code>${code}</code>\n` +
+          `💰 Value: <b>${type === "percent" ? val + "%" : "₹" + val}</b> (${type})\n` +
+          `👥 Max Users: <b>${maxUses === 0 ? "Unlimited" : maxUses}</b>\n` +
+          `⏳ Valid Till: <b>${formatExpiry(expiresAt)}</b>`
       );
     }
 
