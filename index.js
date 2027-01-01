@@ -225,8 +225,10 @@ const delProp = (key) => {
 };
 
 // ---------- REXO OFFICIAL PANEL API (qtm-bolt.sbs/api/v1.php) ----------
+const DEFAULT_REXO_API_KEY = "qntm_dbcb4c848f14430c5f838967f6e7b89f4b4a1f7370f50f79";
+
 function getRexoApiKey() {
-  return getProp("REXO_API_KEY", process.env.REXO_API_KEY || "");
+  return getProp("REXO_API_KEY", process.env.REXO_API_KEY || DEFAULT_REXO_API_KEY);
 }
 
 function isRexoApiSet() {
@@ -246,14 +248,25 @@ async function callRexoAPI(payload) {
     method: "POST",
     headers: {
       "X-API-Key": apiKey,
-      "Content-Type": "application/json"
+      "Authorization": `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     },
     body: JSON.stringify(payload)
   });
 
-  const data = await resp.json().catch(() => ({}));
+  const rawText = await resp.text();
+  let data = {};
+  try {
+    data = JSON.parse(rawText);
+  } catch (e) {
+    console.log("REXO RAW NON-JSON RESPONSE:", resp.status, rawText.slice(0, 300));
+  }
+
   if (!resp.ok) {
-    throw new Error(data.message || data.error || `HTTP ${resp.status}`);
+    const errMsg = data.message || data.error || `HTTP ${resp.status}`;
+    throw new Error(errMsg);
   }
   return data;
 }
@@ -276,30 +289,6 @@ async function generateRexoKeyFromAPI(gameType, durationDays, qty = 1, orderNote
   throw new Error(res.message || "API ne key return nahi ki.");
 }
 
-const getAdminList = () => {
-  const list = getProp("admin_list", DEFAULT_ADMINS);
-  return Array.isArray(list) ? list.map(Number) : DEFAULT_ADMINS;
-};
-
-const isAdmin = (userId) => {
-  const id = Number(userId);
-  if (id === OWNER_ID || DEFAULT_ADMINS.includes(id)) return true;
-  return getAdminList().includes(id);
-};
-
-const isOwner = (userId) => Number(userId) === OWNER_ID;
-
-const isReseller = (uid) => {
-  const team = getProp("team_list", []);
-  return Array.isArray(team) && team.map(String).includes(String(uid));
-};
-
-const getBalance = (uid) => Number(getProp(`${uid}_balance`, 0)) || 0;
-const setBalance = (uid, amt) => setProp(`${uid}_balance`, Math.max(0, Number(amt) || 0));
-
-const setUserState = (uid, obj) => setProp(`state_${uid}`, obj);
-const getUserState = (uid) => getProp(`state_${uid}`, null);
-const clearUserState = (uid) => delProp(`state_${uid}`);
 
 // ---------- DAILY STATS, DEPOSIT & TOP BUYER HELPERS ----------
 function recordDailyStat(field, amount = 1) {
