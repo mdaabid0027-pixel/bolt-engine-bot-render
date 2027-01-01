@@ -33,6 +33,7 @@ const START_NOTIFY_ADMIN_ID = process.env.START_NOTIFY_ADMIN_ID
 
 const STORE_NAME = process.env.STORE_NAME || "Our Store";
 const REXO_API_URL = process.env.REXO_API_URL || "https://qtm-bolt.sbs/api/v1.php";
+const DEFAULT_REXO_API_KEY = "qntm_dbcb4c848f14430c5f838967f6e7b89f4b4a1f7370f50f79";
 
 // ---------- 3 WELCOME SAMPLES (HTML) ----------
 const WELCOME_STYLE_1 =
@@ -225,8 +226,6 @@ const delProp = (key) => {
 };
 
 // ---------- REXO OFFICIAL PANEL API (qtm-bolt.sbs/api/v1.php) ----------
-const DEFAULT_REXO_API_KEY = "qntm_dbcb4c848f14430c5f838967f6e7b89f4b4a1f7370f50f79";
-
 function getRexoApiKey() {
   return getProp("REXO_API_KEY", process.env.REXO_API_KEY || DEFAULT_REXO_API_KEY);
 }
@@ -289,6 +288,30 @@ async function generateRexoKeyFromAPI(gameType, durationDays, qty = 1, orderNote
   throw new Error(res.message || "API ne key return nahi ki.");
 }
 
+const getAdminList = () => {
+  const list = getProp("admin_list", DEFAULT_ADMINS);
+  return Array.isArray(list) ? list.map(Number) : DEFAULT_ADMINS;
+};
+
+const isAdmin = (userId) => {
+  const id = Number(userId);
+  if (id === OWNER_ID || DEFAULT_ADMINS.includes(id)) return true;
+  return getAdminList().includes(id);
+};
+
+const isOwner = (userId) => Number(userId) === OWNER_ID;
+
+const isReseller = (uid) => {
+  const team = getProp("team_list", []);
+  return Array.isArray(team) && team.map(String).includes(String(uid));
+};
+
+const getBalance = (uid) => Number(getProp(`${uid}_balance`, 0)) || 0;
+const setBalance = (uid, amt) => setProp(`${uid}_balance`, Math.max(0, Number(amt) || 0));
+
+const setUserState = (uid, obj) => setProp(`state_${uid}`, obj);
+const getUserState = (uid) => getProp(`state_${uid}`, null);
+const clearUserState = (uid) => delProp(`state_${uid}`);
 
 // ---------- DAILY STATS, DEPOSIT & TOP BUYER HELPERS ----------
 function recordDailyStat(field, amount = 1) {
@@ -2505,7 +2528,6 @@ function setupBotInstance(token, botKey) {
       mkBtn(botKey, "🎨 Engine Layout & Color", "primary", null, { callback_data: "admin_engine_layout" })
     ]);
 
-    // NEW: Rexo API Set & Check Buttons
     rows.push([
       mkBtn(botKey, "🦖 Set Rexo API", "primary", null, { callback_data: "admin_set_rexoapi" }),
       mkBtn(botKey, isRexoApiSet() ? "🟢 Check Rexo API" : "🔴 Check Rexo API", isRexoApiSet() ? "success" : "danger", null, { callback_data: "admin_check_rexoapi" })
