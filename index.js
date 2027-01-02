@@ -33,7 +33,7 @@ const START_NOTIFY_ADMIN_ID = process.env.START_NOTIFY_ADMIN_ID
 
 const STORE_NAME = process.env.STORE_NAME || "OUR STORE";
 const REXO_API_URL = process.env.REXO_API_URL || "https://qtm-bolt.sbs/api/v1.php";
-const DEFAULT_REXO_API_KEY = "qntm...";
+const DEFAULT_REXO_API_KEY = "";
 
 // ---------- 3 WELCOME SAMPLES (HTML) ----------
 const WELCOME_STYLE_1 =
