@@ -3,10 +3,14 @@ const { Pool } = require("pg");
 const http = require("http");
 
 // ---------- MULTI-TOKEN SUPPORT (BOT_TOKENS or single BOT_TOKEN) ----------
-const BOT_TOKENS = (process.env.BOT_TOKENS || process.env.BOT_TOKEN || "")
-  .split(",")
-  .map((t) => t.trim())
-  .filter(Boolean);
+const BOT_TOKENS = Array.from(
+  new Set(
+    (process.env.BOT_TOKENS || process.env.BOT_TOKEN || "")
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean)
+  )
+);
 
 if (BOT_TOKENS.length === 0) {
   console.error("❌ BOT_TOKEN or BOT_TOKENS missing! Set it in Render Environment Variables.");
@@ -1853,27 +1857,22 @@ function setupBotInstance(token, botKey) {
     const { active: bonusActive, expiresAt } = getRexoBonusConfig();
 
     const rows = [
-      // Row 1: Unified Stock Upload + View Stock
       [
         mkBtn(botKey, "📦 Upload Stock", "primary", BTN_ICONS.stock, { callback_data: "admin_upload_stock_pick" }),
         mkBtn(botKey, "📊 View Stock", "success", BTN_ICONS.stock, { callback_data: "open_stock_menu" })
       ],
-      // Row 2: Pricing & Layout
       [
         mkBtn(botKey, "💲 Set User Price", "primary", BTN_ICONS.prices, { callback_data: "manage_prices_menu" }),
         mkBtn(botKey, "🎨 Engine Layout", "success", null, { callback_data: "admin_engine_layout" })
       ],
-      // Row 3: Rexo API & Bonus Days
       [
         mkBtn(botKey, isRexoApiSet() ? "🟢 Rexo API" : "🔴 Rexo API", isRexoApiSet() ? "success" : "danger", null, { callback_data: "admin_check_rexoapi" }),
         mkBtn(botKey, bonusActive ? "🎁 Bonus: ON" : "🎁 Rexo Bonus", bonusActive ? "success" : "primary", null, { callback_data: "admin_set_rexobonus" })
       ],
-      // Row 4: Files & Welcome
       [
         mkBtn(botKey, "📂 Set APK / File", "primary", null, { callback_data: "admin_set_file_menu" }),
         mkBtn(botKey, "📝 Welcome Msg", "success", null, { callback_data: "admin_set_welcome" })
       ],
-      // Row 5: Resellers
       [
         mkBtn(botKey, "➕ Add Reseller", "primary", BTN_ICONS.confirm, { callback_data: "admin_add_reseller" }),
         mkBtn(botKey, "🚫 Rem Reseller", "danger", BTN_ICONS.cancel, { callback_data: "admin_rem_reseller" })
@@ -1881,18 +1880,15 @@ function setupBotInstance(token, botKey) {
       [
         mkBtn(botKey, "💼 View Resellers / Team", "success", BTN_ICONS.confirm, { callback_data: "admin_view_resellers" })
       ],
-      // Row 6: Balance
       [
         mkBtn(botKey, "➕ Add Balance", "success", BTN_ICONS.balance, { callback_data: "admin_add_balance" }),
         mkBtn(botKey, "➖ Rem Balance", "danger", BTN_ICONS.cancel, { callback_data: "admin_rem_balance" })
       ],
-      // Row 7: Reports
       [
         mkBtn(botKey, "📊 Stats (7D)", "primary", BTN_ICONS.stock, { callback_data: "admin_stats" }),
         mkBtn(botKey, "💰 Deposits", "success", BTN_ICONS.balance, { callback_data: "admin_total_deposits" }),
         mkBtn(botKey, "🏆 Top", "primary", null, { callback_data: "admin_top_buyers" })
       ],
-      // Row 8: Coupons & Maintenance
       [
         mkBtn(botKey, "🎟 Add Coupon", "primary", null, { callback_data: "admin_add_coupon" }),
         mkBtn(botKey, "📋 Coupons", "success", null, { callback_data: "admin_view_coupons" })
@@ -1901,7 +1897,6 @@ function setupBotInstance(token, botKey) {
         mkBtn(botKey, isMaint ? "🛠 Maint: ON" : "🟢 Maint: OFF", isMaint ? "danger" : "success", null, { callback_data: "admin_toggle_maint" }),
         mkBtn(botKey, showTopBtn ? "👁 TopBtn: ON" : "🙈 TopBtn: OFF", showTopBtn ? "success" : "danger", null, { callback_data: "admin_toggle_topbtn" })
       ],
-      // Row 9: Testing Tools & Backup
       [
         mkBtn(botKey, "🧪 Fake Keys", "primary", null, { callback_data: "admin_fake_keys_add" }),
         mkBtn(botKey, "🧹 Clear Fake", "danger", null, { callback_data: "admin_fake_keys_rem" })
@@ -1910,7 +1905,6 @@ function setupBotInstance(token, botKey) {
         mkBtn(botKey, "💲 Fake Price", "success", BTN_ICONS.prices, { callback_data: "admin_fake_price_add" }),
         mkBtn(botKey, "🔄 Reset Fake", "danger", null, { callback_data: "admin_fake_price_reset" })
       ],
-      // Row 10: System & Messaging
       [
         mkBtn(botKey, "💾 Backup DB", "success", null, { callback_data: "admin_backup_db" }),
         mkBtn(botKey, "🔑 FamAPI", "primary", BTN_ICONS.balance, { callback_data: "admin_set_famapi" })
@@ -2263,14 +2257,25 @@ initDB()
     for (const token of BOT_TOKENS) {
       const botKey = token.split(":")[0] || "default";
       const instance = setupBotInstance(token, botKey);
-      await instance.telegram.deleteWebhook({ drop_pending_updates: true });
-      await new Promise((r) => setTimeout(r, 1000));
-      await instance.launch();
-      console.log(`🚀 [${botKey}] ${STORE_NAME} Bot started!`);
-      if (MAIN_ADMIN_ID) {
-        checkPremiumEmojiSupport(instance.telegram, botKey, MAIN_ADMIN_ID).catch(() => {});
-        setInterval(() => checkPremiumEmojiSupport(instance.telegram, botKey, MAIN_ADMIN_ID).catch(() => {}), 6 * 60 * 60 * 1000);
-      }
+
+      (async () => {
+        try {
+          await instance.telegram.deleteWebhook({ drop_pending_updates: true });
+          await instance.launch();
+          console.log(`🚀 [${botKey}] ${STORE_NAME} Bot started!`);
+          if (MAIN_ADMIN_ID) {
+            checkPremiumEmojiSupport(instance.telegram, botKey, MAIN_ADMIN_ID).catch(() => {});
+            setInterval(
+              () => checkPremiumEmojiSupport(instance.telegram, botKey, MAIN_ADMIN_ID).catch(() => {}),
+              6 * 60 * 60 * 1000
+            );
+          }
+        } catch (err) {
+          console.error(`❌ [${botKey}] launch failed:`, err.message);
+        }
+      })();
+
+      await new Promise((r) => setTimeout(r, 1200));
     }
   })
   .catch((err) => {
